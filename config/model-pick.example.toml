@@ -1,0 +1,104 @@
+# model-pick 配置示例
+# 实际运行逻辑实现后，可复制为 config/model-pick.toml 或通过 CLI 参数指定。
+
+[magpie]
+base_url = "http://127.0.0.1:3425/v1"
+providers_path = "~/.config/magpie/providers.json"
+group_id = "free-loop"
+# 巡检间隔（小时），默认 0.25 小时（15 分钟），与 our-free-model 的 probeIntervalMinutes 对齐
+interval_hours = 0.25
+
+[storage]
+# 能力表输出路径（可按需改为绝对路径）
+capability_table_path = "state/capability-table.json"
+# providers.json 修改前自动备份目录
+backup_dir = "state/backups"
+# 手动拖拽排序 SQLite 持久化路径
+manual_order_db_path = "state/manual_order.db"
+# 手动覆盖榜单分数的持久化路径
+manual_scores_path = "state/manual-scores.json"
+
+[discovery]
+openrouter_models_url = "https://openrouter.ai/api/v1/models"
+opencode_zen_models_url = "https://opencode.ai/zen/v1/models"
+kilo_enabled = true
+kilo_models_url = "https://api.kilo.ai/api/gateway/models"
+kilo_provider_id = "kilo"
+request_timeout_seconds = 20
+
+[filter]
+require_zero_pricing = true
+required_output_modalities = ["text"]
+required_input_modality = "image"
+require_tools = true
+exclude_types = ["image", "video", "decision", "decisions", "embedding", "embeddings", "rerank", "audio"]
+exclude_id_substrings = ["-image", "decision"]
+
+[scoring]
+# 仅保留至少命中一个公开榜单且有分数的模型（跳过全空模型）
+require_scored = true
+# 无分数模型内部排序优先级（从高到低，仅当 require_scored = false 时生效）
+unscored_tiebreakers = ["context_window", "supports_reasoning", "supports_tools"]
+
+[scoring.sources.terminal_bench]
+enabled = true
+weight = 0.35
+url = "https://www.tbench.ai/leaderboard"
+# auto: 自动跟随页面最新发布的版本（当前已观测为 4.1）
+version_policy = "auto"
+
+[scoring.sources.lmarena_webdev]
+enabled = true
+weight = 0.15
+# 官网 403 时默认回退 Hugging Face 公开数据源
+primary_url = "https://lmarena.ai/leaderboard/webdev"
+hf_dataset = "lmarena-ai/leaderboard-dataset"
+hf_subset = "webdev"
+
+[scoring.sources.artificial_analysis]
+enabled = true
+weight = 0.50
+url = "https://artificialanalysis.ai/leaderboards/models"
+# 可选 "intelligence_index"（综合指数）或 "coding_mean"（TB4.1 + FrontierCode 2.0 编码均值）
+metric = "intelligence_index"
+
+[probe]
+max_tokens = 8
+timeout_seconds = 15
+concurrency = 6
+
+[reconciliation]
+# 组头滞回：新第一名必须连续排第一至少 N 个周期才替换当前组头
+head_hysteresis_cycles = 2
+# 是否同步检查/维护对应 provider.models 白名单（见 docs/architecture.md）
+sync_provider_models = true
+
+[web]
+# 严格限定本地回环地址
+host = "127.0.0.1"
+port = 8425
+# 网页手动“立即对账一次”的防抖冷却（秒），避免连点消耗免费额度
+manual_cooldown_seconds = 45
+
+[usage]
+enabled = true
+routing_dir = "~/.config/magpie/routing"
+pricing_path = "state/official-pricing.json"
+usd_to_cny = 7.25
+deepseek_pricing_url = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
+include_probes = true
+
+[[groups]]
+id = "free-loop"
+label = "多模态 · free-loop"
+required_input_modality = "image"
+exclude_input_modalities = []
+enabled = true
+
+[[groups]]
+id = "free-text-loop"
+label = "纯文本 · free-text-loop"
+required_input_modality = ""
+# 方案1 严格互斥：排除支持 image 输入的多模态模型，只收纯文本模型
+exclude_input_modalities = ["image"]
+enabled = true

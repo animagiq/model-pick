@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Runtime artifacts & local backups (keep directory placeholders)
+state/*.json
+state/*.jsonl
+state/*.log
+state/*.db
+state/*.db-*
+state/backups/
+config/model-pick.toml
+state/*.bak
+state/*.lock
+state/.*.lock
+state/.model-pick.write.lock
