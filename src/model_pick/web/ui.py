@@ -1289,7 +1289,7 @@ _HTML = """<!DOCTYPE html>
       });
       document.querySelectorAll("#tableFilterChips .chip-btn").forEach(btn => {
         const f = btn.dataset.filter;
-        const base = (btn.textContent || "").replace(/\s*\(\d+\)\s*$/, "").trim();
+        const base = (btn.textContent || "").replace(/\\s*\\(\\d+\\)\\s*$/, "").trim();
         btn.textContent = `${base} (${chipCounts[f] ?? 0})`;
         btn.setAttribute("aria-pressed", btn.classList.contains("active") ? "true" : "false");
       });
