@@ -179,7 +179,7 @@ class CoordinatorTests(unittest.TestCase):
             cfg_path = root / "model-pick.toml"
             _write_temp_providers(providers_path, ["opencode-zen/deepseek-v4.1-flash-free"])
             cfg = AppConfig(
-                magpie=MagpieConfig(providers_path=str(providers_path), interval_hours=0.25),
+                magpie=MagpieConfig(providers_path=str(providers_path), interval_hours=0.5),
                 storage=StorageConfig(
                     capability_table_path=str(root / "cap.json"),
                     backup_dir=str(root / "backups"),
@@ -405,7 +405,7 @@ class WebServerIntegrationTests(unittest.TestCase):
             _write_temp_providers(backup_dir / "providers.json.20261214-010000.bak", ["openrouter/meta/muse-ember-1.1:free"])
 
             cfg = AppConfig(
-                magpie=MagpieConfig(providers_path=str(providers_path), interval_hours=0.25),
+                magpie=MagpieConfig(providers_path=str(providers_path), interval_hours=0.5),
                 storage=StorageConfig(
                     capability_table_path=str(root / "cap.json"),
                     backup_dir=str(root / "backups"),

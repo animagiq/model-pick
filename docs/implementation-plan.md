@@ -20,8 +20,8 @@
 - [x] 本地离线单元测试与实网 `--once --dry-run` 验证通过。
 
 ## Phase 4：本地 Web 控制面（已完成）
-- [x] 实现 `ControlPlaneCoordinator`（`runtime.py`）：单进程托管 15 分钟可唤醒调度线程、Single-Writer 锁 + 文件锁、Singleflight、手动冷却防抖、`If-Match` 乐观并发与 SSE 广播。
-- [x] 实现 `web/` 控制面服务端与前端界面：支持 Read Model 能力表展示、Dry-Run Plan 预览、受控手动触发、实时 SSE 日志、动态修改 `interval_minutes` 与权重、历史备份 diff 与一键原子回滚。
+- [x] 实现 `ControlPlaneCoordinator`（`runtime.py`）：单进程托管可唤醒调度线程（小时制，最小 0.5 小时）、Single-Writer 锁 + 文件锁、Singleflight、手动冷却防抖、`If-Match` 乐观并发与 SSE 广播。
+- [x] 实现 `web/` 控制面服务端与前端界面：支持 Read Model 能力表展示、Dry-Run Plan 预览、受控手动触发、实时 SSE 日志、动态修改 `interval_hours` 与权重、历史备份 diff 与一键原子回滚。
 - [x] 补充 `tests/test_web_control_plane.py` 全量单元测试与本地 HTTP 集成测试。
 
 ## Phase 5：按需运行生效

@@ -49,7 +49,7 @@ class MagpieConfig:
     base_url: str = "http://127.0.0.1:3425/v1"
     providers_path: str = DEFAULT_PROVIDERS_PATH
     group_id: str = "free-loop"
-    interval_hours: float = 0.25
+    interval_hours: float = 0.5
 
 
 @dataclass(frozen=True)
@@ -191,8 +191,8 @@ def _merge_tuple(val: object, default: tuple[str, ...]) -> tuple[str, ...]:
 
 def validate_config(cfg: AppConfig) -> AppConfig:
     """Validate critical invariants on AppConfig before accepting or persisting."""
-    if cfg.magpie.interval_hours < 0.01:
-        raise ValueError("magpie.interval_hours must be >= 0.01")
+    if cfg.magpie.interval_hours < 0.5:
+        raise ValueError("magpie.interval_hours must be >= 0.5 (hours)")
     if cfg.reconciliation.head_hysteresis_cycles < 1:
         raise ValueError("reconciliation.head_hysteresis_cycles must be >= 1")
     if (
@@ -266,8 +266,6 @@ def parse_config_dict(raw: dict[str, Any]) -> AppConfig:
 
     if "interval_hours" in m:
         interval_hours = float(m["interval_hours"])
-    elif "interval_minutes" in m:
-        interval_hours = round(float(m["interval_minutes"]) / 60.0, 4)
     else:
         interval_hours = MagpieConfig.interval_hours
 

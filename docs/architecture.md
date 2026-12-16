@@ -10,7 +10,7 @@
   - `free-loop`（多模态：`required_input_modality = "image"`）：`routing = "drain"`，`context = 512000`
   - `free-text-loop`（纯文本：`exclude_input_modalities = ["image"]`，仅收纯文本模型）：仅维护其 `members`，保留既有组属性
 - **运行期网关**：`http://127.0.0.1:3425/v1/models` 可达（返回 15 个模型），包含 `group/free-loop` 及上述成员。
-- **调度间隔基准**：`~/.config/magpie/our-free-model/settings.json` 中 `probeIntervalMinutes = 15`，本工具默认周期与之对齐为 15 分钟。
+- **调度间隔基准**：小时制，最小 0.5 小时，默认 0.5 小时。`~/.config/magpie/our-free-model/settings.json` 中的 `probeIntervalMinutes = 15` 仅为 magpie 侧历史探活基准，本工具巡检间隔不再按分钟对齐。
 - **路由写接口初探**：`GET http://127.0.0.1:3425/v1/magpie/route` 返回 HTTP 400（并非只读查询接口）；后续实施阶段将确认 magpie 是否暴露安全的组写 API，若无则采用 `providers.json` 原子写入方案。
 
 ### 1.2 关键核对结论：magpie 对“未列出模型”的路由行为
@@ -39,7 +39,7 @@
 | OpenRouter 目录 | `https://openrouter.ai/api/v1/models` | HTTP 200 | `id`, `context_length`, `pricing.prompt/completion`, `architecture.input_modalities/output_modalities`, `supported_parameters` |
 | OpenCode Zen 目录 | `https://opencode.ai/zen/v1/models` | HTTP 200 | `id`, `canonical_id`, `type`, `limit.context`, `cost.text.input/output.price`, `modalities.input`（MIME 如 `image/png`）, `modalities.output`, `capabilities.tools.supported`, `capabilities.reasoning.supported` |
 | Kilo Gateway 目录 | `https://api.kilo.ai/api/gateway/models` | HTTP 200 | 与 OpenRouter 兼容结构，发现免费模型（排除 `kilo-auto/free` 聚合伪模型） |
-| Artificial Analysis | `https://artificialanalysis.ai/models` | HTTP 200 | 抽取 `intelligenceIndex`（默认权重 `0.50`）等公开榜单指标 |
+| Artificial Analysis | `https://artificialanalysis.ai/leaderboards/models` | HTTP 200 | 抽取 `intelligenceIndex`（默认权重 `0.50`）等公开榜单指标 |
 | Terminal-Bench 榜 | `https://www.tbench.ai/leaderboard` | HTTP 200（Next.js RSC 页面） | 解析版本声明及对应榜单行，自动跟随最新版本（默认权重 `0.35`） |
 | LMArena WebDev | 主站受限时回退 Hugging Face `lmarena-ai/leaderboard-dataset` | HF API HTTP 200（含 `webdev/latest-00000-of-00001.parquet`） | 免 API key 读取 `webdev` split/parquet 公开数据（默认权重 `0.15`） |
 

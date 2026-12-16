@@ -4,7 +4,7 @@ Default runtime paths (configurable via config/model-pick.toml):
 - Capability table JSON : state/capability-table.json
 - providers.json backups: state/backups/providers.json.<YYYYMMDD-HHMMSS>.bak
 - Target magpie config  : ~/.config/magpie/providers.json (groups[id="free-loop"].members)
-- Default loop interval : 0.25 hours / 15 minutes (aligned with our-free-model probeIntervalMinutes)
+- Default loop interval : 0.5 hours (minimum 0.5 hours; hours only, no minutes)
 - Default Web UI bind   : http://127.0.0.1:8425 (--web)
 """
 
@@ -50,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--interval-hours",
         type=float,
         default=None,
-        help="Override loop sleep interval in hours (default: 0.25 = 15 minutes).",
+        help="Override loop sleep interval in hours (default: 0.5, minimum 0.5).",
     )
     parser.add_argument(
         "--dry-run",
@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         _emit_log(report.to_dict())
         return 1 if report.post_verify_online is False else 0
 
-    sleep_seconds = max(36.0, float(cfg.magpie.interval_hours) * 3600.0)
+    sleep_seconds = max(1800.0, float(cfg.magpie.interval_hours) * 3600.0)
     stop_event = threading.Event()
     while not stop_event.is_set():
         try:

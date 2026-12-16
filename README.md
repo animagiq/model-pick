@@ -2,7 +2,7 @@
 
 离线定时维护 [magpie](http://127.0.0.1:3425/v1) 网关中 **`free-loop`（多模态+工具）** 与 **`free-text-loop`（纯文本+工具）** 两个免费模型组成员与排序的 Python 工具。
 
-> **当前状态**：已完成核心逻辑、适配器、CLI 与本地 Web 控制面（方案 A：单进程后台值守 + 可动态调频控制面）。支持 `--once`、`--dry-run`、15 分钟常驻循环与 `--web` 控制面。
+> **当前状态**：已完成核心逻辑、适配器、CLI 与本地 Web 控制面（方案 A：单进程后台值守 + 可动态调频控制面）。支持 `--once`、`--dry-run`、小时制常驻循环（默认 0.5 小时，最小 0.5 小时）与 `--web` 控制面。
 
 ## 定位与边界
 
@@ -57,7 +57,7 @@ $env:PYTHONPATH = "src"; python -m model_pick.cli --once --dry-run
 # 3. 正式执行一轮并退出
 $env:PYTHONPATH = "src"; python -m model_pick.cli --once
 
-# 4. 纯 CLI 常驻模式（默认每 15 分钟执行一轮）
+# 4. 纯 CLI 常驻模式（默认每 0.5 小时执行一轮）
 $env:PYTHONPATH = "src"; python -m model_pick.cli
 
 # 5. 运行单元测试与控制面集成测试
@@ -71,7 +71,7 @@ $env:PYTHONPATH = "src"; python -m unittest discover -s tests -v
 - **多组作用域控制面**：顶部提供 `free-loop`（多模态）与 `free-text-loop`（纯文本）切换器；一轮共享目录发现、三榜评分与去重探活后同时对账两个组。两个组的手工拖拽锁定与滞回各自独立持久化。
 - **每日用量与官方计费看板**：顶部可切换至“每日用量与计费”，只读解析 `~/.config/magpie/routing/YYYY-MM-DD.jsonl[.gz]` 中 `group/free-loop`、`group/free-text-loop` 与 `model-pick` 探活的真实 `usage`，按底层原厂模型合并每日 Token 消耗，并按原厂官方定价（含 DeepSeek 免登分时段/缓存价 + 可编辑本地官方单价表与汇率）折算为人民币（CNY）。
 - **单写者与防误触**：后台定时循环、手动触发、配置写回与备份回滚共享进程内锁与文件锁；并发同模式触发走 Singleflight 合并；手动实时对账默认带 `45s` 防抖冷却。
-- **动态调度间隔**：在网页修改 `interval_hours`（校验 `>= 0.01`，默认 `0.25` 小时 = 15 分钟）并保存至 `config/model-pick.toml` 后，后台调度线程通过 `threading.Event` 立即唤醒重算下次触发时间，无需重启进程。
+- **动态调度间隔**：巡检间隔只用小时单位（禁止分钟配置，如 `interval_minutes`），在网页修改 `interval_hours`（校验 `>= 0.5` 小时，默认 `0.5` 小时）并保存至 `config/model-pick.toml` 后，后台调度线程通过 `threading.Event` 立即唤醒重算下次触发时间，无需重启进程。
 
 可选使用自定义配置（可先复制 `config/model-pick.example.toml` 为 `config/model-pick.toml`）：
 

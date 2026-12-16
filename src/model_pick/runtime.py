@@ -424,8 +424,6 @@ class ControlPlaneCoordinator:
 
             if "interval_hours" in patch_data:
                 next_interval_hours = patch_data["interval_hours"]
-            elif "interval_minutes" in patch_data:
-                next_interval_hours = round(float(patch_data["interval_minutes"]) / 60.0, 4)
             else:
                 next_interval_hours = cur.magpie.interval_hours
 
@@ -541,7 +539,7 @@ class ControlPlaneCoordinator:
 
         with self._state_lock:
             self._cfg = new_cfg
-            interval_seconds = max(36.0, float(new_cfg.magpie.interval_hours) * 3600.0)
+            interval_seconds = max(1800.0, float(new_cfg.magpie.interval_hours) * 3600.0)
             if self._last_run_mono is None:
                 rem = interval_seconds
             else:
@@ -882,7 +880,7 @@ class ControlPlaneCoordinator:
 
         while not self._stop_event.is_set():
             with self._state_lock:
-                interval_seconds = max(36.0, float(self._cfg.magpie.interval_hours) * 3600.0)
+                interval_seconds = max(1800.0, float(self._cfg.magpie.interval_hours) * 3600.0)
                 last_mono = self._last_run_mono
 
             if last_mono is None:

@@ -5,8 +5,8 @@
 base_url = "http://127.0.0.1:3425/v1"
 providers_path = "~/.config/magpie/providers.json"
 group_id = "free-loop"
-# 巡检间隔（小时），默认 0.25 小时（15 分钟），与 our-free-model 的 probeIntervalMinutes 对齐
-interval_hours = 0.25
+# 巡检间隔（小时），默认 0.5 小时，只用小时单位，禁止小于 0.5 小时
+interval_hours = 0.5
 
 [storage]
 # 能力表输出路径（可按需改为绝对路径）

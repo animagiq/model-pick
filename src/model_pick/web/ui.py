@@ -645,8 +645,8 @@ _HTML = """<!DOCTYPE html>
             <h3 class="cfg-section-title">1. 全局调度、目录与三榜权重</h3>
             <div class="form-grid">
               <div class="field">
-                <label for="cfgInterval">巡检间隔（小时，>=0.01，保存即生效）</label>
-                <input id="cfgInterval" type="number" min="0.01" step="0.25" required />
+                <label for="cfgInterval">巡检间隔（小时，>=0.5，保存即生效）</label>
+                <input id="cfgInterval" type="number" min="0.5" step="0.5" required />
               </div>
               <div class="field">
                 <label for="cfgHysteresis">组头滞回连续周期</label>
