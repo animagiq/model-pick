@@ -121,6 +121,10 @@ class ControlPlaneHandler(BaseHTTPRequestHandler):
             usage = self.coordinator.get_daily_usage(date_str=date_str)
             self._send_json(HTTPStatus.OK, usage)
             return
+        if path == "/api/radar":
+            radar = self.coordinator.get_radar_snapshot(refresh=False)
+            self._send_json(HTTPStatus.OK, radar, etag=radar["providersEtag"])
+            return
         if path == "/api/events":
             self._handle_sse()
             return
@@ -184,6 +188,22 @@ class ControlPlaneHandler(BaseHTTPRequestHandler):
                 usage = self.coordinator.get_daily_usage(date_str=date_str, refresh_official=True)
                 self._send_json(HTTPStatus.OK, usage)
                 return
+            if path == "/api/radar/refresh":
+                self._drain_body()
+                radar = self.coordinator.get_radar_snapshot(refresh=True)
+                self._send_json(HTTPStatus.OK, radar, etag=radar["providersEtag"])
+                return
+            if path == "/api/radar/connect":
+                body = self._read_json_body()
+                expected_etag = self.headers.get("If-Match") or body.get("ifMatch")
+                radar = self.coordinator.connect_radar_provider(body, expected_etag=expected_etag)
+                self._send_json(HTTPStatus.OK, radar, etag=radar["providersEtag"])
+                return
+            if path == "/api/radar/probe":
+                body = self._read_json_body()
+                res = self.coordinator.probe_radar_target(body)
+                self._send_json(HTTPStatus.OK, res)
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
         except DebounceError as exc:
             self._send_json(
@@ -231,6 +251,11 @@ class ControlPlaneHandler(BaseHTTPRequestHandler):
                 state = self.coordinator.update_manual_scores(body)
                 self._send_json(HTTPStatus.OK, state)
                 return
+            if path == "/api/radar/card-status":
+                body = self._read_json_body()
+                radar = self.coordinator.update_radar_card_status(body)
+                self._send_json(HTTPStatus.OK, radar, etag=radar["providersEtag"])
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
         except ConflictError as exc:
             self._send_json(HTTPStatus.PRECONDITION_FAILED, {"error": str(exc)})
@@ -253,7 +278,25 @@ class ControlPlaneHandler(BaseHTTPRequestHandler):
                 state = self.coordinator.unlock_manual_order(group_id=group_id)
                 self._send_json(HTTPStatus.OK, state)
                 return
+            if path == "/api/radar/provider":
+                parsed_q = parse_qs(urlparse(self.path).query)
+                provider_id = (parsed_q.get("providerId") or [None])[0]
+                if not provider_id:
+                    body = self._read_json_body()
+                    provider_id = str(body.get("providerId") or "")
+                else:
+                    self._drain_body()
+                expected_etag = self.headers.get("If-Match")
+                radar = self.coordinator.remove_radar_provider(
+                    str(provider_id or ""), expected_etag=expected_etag
+                )
+                self._send_json(HTTPStatus.OK, radar, etag=radar["providersEtag"])
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+        except ConflictError as exc:
+            self._send_json(HTTPStatus.PRECONDITION_FAILED, {"error": str(exc)})
+        except FileNotFoundError as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         except Exception as exc:

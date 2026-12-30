@@ -239,6 +239,7 @@ def run_once(
         probe_cfg=cfg.probe,
         sync_provider_models=cfg.reconciliation.sync_provider_models,
         probed_at=now,
+        upstream_proxy=cfg.probe.upstream_proxy_url,
     )
     for full_id, pr in probes.items():
         _emit(

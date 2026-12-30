@@ -7,19 +7,36 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from model_pick.adapters.magpie import verify_group_online, verify_groups_online
+from model_pick.adapters.leaderboards import (
+    fetch_artificial_analysis,
+    fetch_lmarena_webdev,
+    fetch_terminal_bench,
+)
+from model_pick.adapters.magpie import (
+    probe_candidates,
+    probe_upstream_direct,
+    verify_group_online,
+    verify_groups_online,
+)
 from model_pick.adapters.manual_order import ManualOrderStore
+from model_pick.adapters.radar import (
+    fetch_radar_catalog,
+    load_radar_state,
+    save_radar_state,
+)
 from model_pick.adapters.storage import (
     advisory_file_lock,
     atomic_restore_providers_backup,
+    atomic_remove_provider,
     atomic_update_providers_groups,
     atomic_update_providers_json,
+    atomic_upsert_provider,
     atomic_write_json,
     atomic_write_text,
     compute_file_etag,
@@ -38,6 +55,12 @@ from model_pick.adapters.usage import (
     load_routing_usage_records,
     save_pricing_store,
 )
+from model_pick.domain.radar import (
+    annotate_radar_with_local_state,
+    canonical_provider_id,
+    radar_model_to_catalog_model,
+)
+from model_pick.domain.scoring import score_and_rank
 from model_pick.domain.usage import OfficialPriceRule, aggregate_daily_usage
 from model_pick.config import (
     AppConfig,
@@ -49,7 +72,7 @@ from model_pick.domain.capability import (
     apply_manual_scores_to_capability_table,
     parse_hysteresis_by_group,
 )
-from model_pick.domain.models import ManualOrderState
+from model_pick.domain.models import LeaderboardSnapshot, ManualOrderState
 from model_pick.pipeline import CycleReport, run_once
 
 
@@ -93,6 +116,7 @@ class ControlPlaneCoordinator:
         self._last_run_at: str | None = None
         self._next_run_at: str | None = None
         self._last_report: CycleReport | None = None
+        self._lb_cache: tuple[float, list[LeaderboardSnapshot]] | None = None
 
         self._events_lock = threading.Lock()
         self._recent_events: deque[dict[str, Any]] = deque(maxlen=120)
@@ -382,6 +406,13 @@ class ControlPlaneCoordinator:
                 "head_hysteresis_cycles": cfg.reconciliation.head_hysteresis_cycles,
                 "sync_provider_models": cfg.reconciliation.sync_provider_models,
             },
+            "probe": {
+                "upstream_proxy_host": cfg.probe.upstream_proxy_host,
+                "upstream_proxy_port": cfg.probe.upstream_proxy_port,
+                "upstream_proxy_username": cfg.probe.upstream_proxy_username,
+                "upstream_proxy_password": cfg.probe.upstream_proxy_password,
+                "upstreamProxyUrl": cfg.probe.upstream_proxy_url,
+            },
             "web": {
                 "host": cfg.web.host,
                 "port": cfg.web.port,
@@ -393,6 +424,13 @@ class ControlPlaneCoordinator:
                 "pricing_path": cfg.usage.pricing_path,
                 "usd_to_cny": cfg.usage.usd_to_cny,
                 "include_probes": cfg.usage.include_probes,
+            },
+            "radar": {
+                "enabled": cfg.radar.enabled,
+                "state_path": cfg.radar.state_path,
+                "refresh_interval_hours": cfg.radar.refresh_interval_hours,
+                "free_llm_base_url": cfg.radar.free_llm_base_url,
+                "awesome_readme_url": cfg.radar.awesome_readme_url,
             },
             "groups": [
                 {
@@ -507,6 +545,20 @@ class ControlPlaneCoordinator:
                     "max_tokens": cur.probe.max_tokens,
                     "timeout_seconds": cur.probe.timeout_seconds,
                     "concurrency": cur.probe.concurrency,
+                    # 兜底直连的显式代理；网页保存其他配置时必须原样带回，否则会被默认值清空。
+                    "upstream_proxy_host": patch_data.get(
+                        "upstream_proxy_host", cur.probe.upstream_proxy_host
+                    ),
+                    "upstream_proxy_port": patch_data.get(
+                        "upstream_proxy_port", cur.probe.upstream_proxy_port
+                    )
+                    or 0,
+                    "upstream_proxy_username": patch_data.get(
+                        "upstream_proxy_username", cur.probe.upstream_proxy_username
+                    ),
+                    "upstream_proxy_password": patch_data.get(
+                        "upstream_proxy_password", cur.probe.upstream_proxy_password
+                    ),
                 },
                 "reconciliation": {
                     "head_hysteresis_cycles": patch_data.get(
@@ -530,6 +582,15 @@ class ControlPlaneCoordinator:
                     "usd_to_cny": patch_data.get("usd_to_cny", cur.usage.usd_to_cny),
                     "deepseek_pricing_url": cur.usage.deepseek_pricing_url,
                     "include_probes": patch_data.get("include_probes", cur.usage.include_probes),
+                },
+                "radar": {
+                    "enabled": patch_data.get("radar_enabled", cur.radar.enabled),
+                    "state_path": cur.radar.state_path,
+                    "refresh_interval_hours": patch_data.get(
+                        "radar_refresh_interval_hours", cur.radar.refresh_interval_hours
+                    ),
+                    "free_llm_base_url": cur.radar.free_llm_base_url,
+                    "awesome_readme_url": cur.radar.awesome_readme_url,
                 },
                 "groups": self._merge_groups_patch(cur, patch_data),
             }
@@ -896,6 +957,13 @@ class ControlPlaneCoordinator:
                     self.publish_event("cycle_error", {"error": str(exc), "source": "scheduler"})
                     with self._state_lock:
                         self._last_run_mono = time.monotonic()
+                with self._state_lock:
+                    radar_enabled = self._cfg.radar.enabled
+                if radar_enabled:
+                    try:
+                        self.get_radar_snapshot(refresh=False)
+                    except Exception:
+                        pass
                 continue
 
             self._update_next_run_timestamp(remaining)
@@ -1124,3 +1192,497 @@ class ControlPlaneCoordinator:
             "skippedLockedGroups": skipped_locked_groups,
         }
         return state
+
+    def _is_radar_cache_stale(self, fetched_at: str | None, interval_hours: float) -> bool:
+        if not fetched_at:
+            return True
+        try:
+            ts = str(fetched_at).replace("Z", "+00:00")
+            dt = datetime.fromisoformat(ts)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            age_seconds = (datetime.now(timezone.utc) - dt).total_seconds()
+            return age_seconds >= max(0.5, float(interval_hours)) * 3600.0
+        except ValueError:
+            return True
+
+    def get_radar_snapshot(
+        self,
+        refresh: bool = False,
+        catalog_fetcher: Callable[..., tuple[list[dict[str, Any]], list[str]]] | None = None,
+    ) -> dict[str, Any]:
+        """Return merged dual-source free-channel radar annotated with local magpie state."""
+        with self._state_lock:
+            cfg = self._cfg
+        radar_path = resolve_path(cfg.radar.state_path)
+        providers_path = resolve_path(cfg.magpie.providers_path)
+
+        state = load_radar_state(radar_path)
+        stale = (not state["providers"]) or self._is_radar_cache_stale(
+            state.get("fetchedAt"), cfg.radar.refresh_interval_hours
+        )
+        if refresh or stale:
+            fetcher = catalog_fetcher or fetch_radar_catalog
+            now_iso = (
+                datetime.now(timezone.utc)
+                .replace(microsecond=0)
+                .isoformat()
+                .replace("+00:00", "Z")
+            )
+            fetched_providers, fetch_errors = fetcher(
+                cfg.radar, cfg.discovery.request_timeout_seconds
+            )
+            with self._write_lock:
+                cur_state = load_radar_state(radar_path)
+                cur_state["fetchErrors"] = fetch_errors
+                if fetched_providers:
+                    cur_state["providers"] = fetched_providers
+                    cur_state["fetchedAt"] = now_iso
+                save_radar_state(radar_path, cur_state)
+                state = cur_state
+
+        providers_data = load_json_if_exists(providers_path)
+        providers_etag = compute_file_etag(providers_path)
+        cap_table = load_json_if_exists(resolve_path(cfg.storage.capability_table_path))
+        annotated = annotate_radar_with_local_state(
+            providers=state["providers"],
+            providers_data=providers_data,
+            user_overrides=state["userOverrides"],
+            probe_results=state["probeResults"],
+            capability_table=cap_table,
+        )
+
+        summary = {
+            "total": len(annotated),
+            "connected": sum(1 for p in annotated if p["connected"]),
+            "noCard": sum(1 for p in annotated if p["effectiveCardStatus"] == "no_card"),
+            "cardRequired": sum(1 for p in annotated if p["effectiveCardStatus"] == "card_required"),
+            "unknown": sum(1 for p in annotated if p["effectiveCardStatus"] == "unknown"),
+        }
+        return {
+            "fetchedAt": state.get("fetchedAt"),
+            "refreshIntervalHours": cfg.radar.refresh_interval_hours,
+            "fetchErrors": list(state.get("fetchErrors") or ()),
+            "providersEtag": providers_etag,
+            "providers": annotated,
+            "summary": summary,
+        }
+
+    def update_radar_card_status(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Persist or clear user-verified card-requirement status for a radar provider."""
+        raw_pid = str(payload.get("providerId") or "").strip()
+        if not raw_pid:
+            raise ValueError("providerId must be non-empty")
+        cid = canonical_provider_id(raw_pid)
+        raw_status = str(payload.get("cardStatus") or "").strip().lower()
+        note = str(payload.get("note") or "").strip()[:200]
+
+        if raw_status not in ("", "follow_upstream", "no_card", "card_required"):
+            raise ValueError("cardStatus must be 'no_card', 'card_required', or 'follow_upstream'")
+
+        with self._state_lock:
+            cfg = self._cfg
+        radar_path = resolve_path(cfg.radar.state_path)
+        now_iso = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        with self._write_lock:
+            state = load_radar_state(radar_path)
+            overrides = dict(state.get("userOverrides") or {})
+            if raw_status in ("", "follow_upstream"):
+                overrides.pop(cid, None)
+                effective = "follow_upstream"
+            else:
+                overrides[cid] = {
+                    "cardStatus": raw_status,
+                    "note": note,
+                    "updatedAt": now_iso,
+                }
+                effective = raw_status
+            state["userOverrides"] = overrides
+            save_radar_state(radar_path, state)
+
+        self.publish_event(
+            "radar_updated",
+            {"providerId": cid, "cardStatus": effective, "at": now_iso},
+        )
+        return self.get_radar_snapshot(refresh=False)
+
+    def connect_radar_provider(
+        self,
+        payload: dict[str, Any],
+        expected_etag: str | None,
+    ) -> dict[str, Any]:
+        """Atomically add or merge a single radar provider into providers.json.
+
+        Plaintext ``apiKey`` is never echoed in responses, SSE events, or errors.
+        """
+        with self._state_lock:
+            cfg = self._cfg
+        providers_path = resolve_path(cfg.magpie.providers_path)
+        backup_dir = resolve_path(cfg.storage.backup_dir)
+
+        provider_id = str(payload.get("providerId") or "").strip()
+        name = str(payload.get("name") or provider_id).strip()
+        chat_url = str(payload.get("chatUrl") or payload.get("baseUrl") or "").strip()
+        api_key = str(payload.get("apiKey") or "").strip() or None
+        raw_models = payload.get("models") or ()
+        if isinstance(raw_models, str):
+            models_tuple = tuple(m.strip() for m in raw_models.split(",") if m.strip())
+        elif isinstance(raw_models, (list, tuple)):
+            models_tuple = tuple(str(m).strip() for m in raw_models if str(m).strip())
+        else:
+            models_tuple = ()
+        website = str(payload.get("website") or "").strip() or None
+        keys_url = str(payload.get("keysUrl") or "").strip() or None
+
+        now_iso = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        with self._write_lock, advisory_file_lock(self._lock_file_path(cfg)):
+            current_etag = compute_file_etag(providers_path)
+            if not expected_etag or expected_etag != current_etag:
+                raise ConflictError(
+                    f"providers.json ETag conflict: expected {expected_etag}, current {current_etag}"
+                )
+            backup_path, created = atomic_upsert_provider(
+                providers_path=providers_path,
+                backup_dir=backup_dir,
+                provider_id=provider_id,
+                name=name,
+                chat_url=chat_url,
+                api_key=api_key,
+                models_to_add=models_tuple,
+                website=website,
+                keys_url=keys_url,
+            )
+            enabled_group_ids = [g.id for g in cfg.groups if g.enabled]
+            online, _ = self._verify_fn(cfg.magpie.base_url, enabled_group_ids)
+
+        self.publish_event(
+            "radar_provider_connected",
+            {
+                "providerId": provider_id,
+                "created": created,
+                "backupPath": backup_path.name,
+                "postVerifyOnline": online,
+                "at": now_iso,
+            },
+        )
+        snapshot = self.get_radar_snapshot(refresh=False)
+        snapshot["connectResult"] = {
+            "providerId": provider_id,
+            "created": created,
+            "backupPath": str(backup_path),
+            "postVerifyOnline": online,
+        }
+        return snapshot
+
+    def remove_radar_provider(
+        self,
+        provider_id: str,
+        expected_etag: str | None,
+    ) -> dict[str, Any]:
+        """Atomically remove a provider and its managed-group members from providers.json."""
+        pid = str(provider_id or "").strip()
+        if not pid:
+            raise ValueError("providerId must be non-empty")
+
+        with self._state_lock:
+            cfg = self._cfg
+        providers_path = resolve_path(cfg.magpie.providers_path)
+        backup_dir = resolve_path(cfg.storage.backup_dir)
+        radar_path = resolve_path(cfg.radar.state_path)
+        manual_store = ManualOrderStore(resolve_path(cfg.storage.manual_order_db_path))
+        managed_group_ids = tuple(g.id for g in cfg.groups)
+        enabled_group_ids = [g.id for g in cfg.groups if g.enabled]
+        now_iso = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        prefix = f"{pid}/"
+
+        with self._write_lock, advisory_file_lock(self._lock_file_path(cfg)):
+            current_etag = compute_file_etag(providers_path)
+            if not expected_etag or expected_etag != current_etag:
+                raise ConflictError(
+                    f"providers.json ETag conflict: expected {expected_etag}, current {current_etag}"
+                )
+            backup_path, removed_count = atomic_remove_provider(
+                providers_path=providers_path,
+                backup_dir=backup_dir,
+                provider_id=pid,
+                group_ids=managed_group_ids,
+            )
+            for gid in managed_group_ids:
+                mo = manual_store.load(gid)
+                if mo.locked:
+                    kept = tuple(m for m in mo.ordered_members if not m.startswith(prefix))
+                    if kept != mo.ordered_members:
+                        manual_store.save(
+                            gid,
+                            ManualOrderState(
+                                locked=bool(kept),
+                                ordered_members=kept,
+                                updated_at=now_iso,
+                            ),
+                            updated_at=now_iso,
+                        )
+            r_state = load_radar_state(radar_path)
+            cur_probes = dict(r_state.get("probeResults") or {})
+            cleaned_probes = {
+                k: v for k, v in cur_probes.items() if not str(k).startswith(prefix)
+            }
+            if len(cleaned_probes) != len(cur_probes):
+                r_state["probeResults"] = cleaned_probes
+                save_radar_state(radar_path, r_state)
+
+            online, _ = self._verify_fn(cfg.magpie.base_url, enabled_group_ids)
+
+        self.publish_event(
+            "radar_provider_removed",
+            {
+                "providerId": pid,
+                "removedGroupMembers": removed_count,
+                "backupPath": backup_path.name,
+                "postVerifyOnline": online,
+                "at": now_iso,
+            },
+        )
+        snapshot = self.get_radar_snapshot(refresh=False)
+        snapshot["removeResult"] = {
+            "providerId": pid,
+            "removedGroupMembers": removed_count,
+            "backupPath": str(backup_path),
+            "postVerifyOnline": online,
+        }
+        return snapshot
+
+    def _get_cached_leaderboards(
+        self,
+        cfg: AppConfig,
+        now_iso: str,
+        lb_fetcher: Callable[[AppConfig, str], list[LeaderboardSnapshot]] | None = None,
+    ) -> tuple[list[LeaderboardSnapshot], list[str]]:
+        if lb_fetcher is not None:
+            return lb_fetcher(cfg, now_iso), []
+        with self._state_lock:
+            cached = self._lb_cache
+        if cached is not None and (time.monotonic() - cached[0]) < 1800.0:
+            return cached[1], []
+
+        snapshots: list[LeaderboardSnapshot] = []
+        errors: list[str] = []
+        tasks: list[tuple[str, Callable[[], LeaderboardSnapshot]]] = []
+        if cfg.scoring.terminal_bench.enabled:
+            tasks.append(
+                (
+                    "terminal_bench",
+                    lambda: fetch_terminal_bench(
+                        cfg.scoring.terminal_bench,
+                        fetched_at=now_iso,
+                        timeout=cfg.discovery.request_timeout_seconds,
+                    ),
+                )
+            )
+        if cfg.scoring.lmarena_webdev.enabled:
+            tasks.append(
+                (
+                    "lmarena_webdev",
+                    lambda: fetch_lmarena_webdev(
+                        cfg.scoring.lmarena_webdev,
+                        fetched_at=now_iso,
+                        timeout=cfg.discovery.request_timeout_seconds,
+                    ),
+                )
+            )
+        if cfg.scoring.artificial_analysis.enabled:
+            tasks.append(
+                (
+                    "artificial_analysis",
+                    lambda: fetch_artificial_analysis(
+                        cfg.scoring.artificial_analysis,
+                        fetched_at=now_iso,
+                        timeout=cfg.discovery.request_timeout_seconds,
+                    ),
+                )
+            )
+
+        if tasks:
+            with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+                fut_map = {pool.submit(fn): name for name, fn in tasks}
+                for fut in as_completed(fut_map):
+                    name = fut_map[fut]
+                    try:
+                        snapshots.append(fut.result())
+                    except Exception as exc:
+                        errors.append(f"leaderboard:{name}:{exc}")
+        if snapshots:
+            with self._state_lock:
+                self._lb_cache = (time.monotonic(), snapshots)
+        return snapshots, errors
+
+    def probe_radar_target(
+        self,
+        payload: dict[str, Any],
+        probe_fn: Callable[..., dict[str, Any]] | None = None,
+        lb_fetcher: Callable[[AppConfig, str], list[LeaderboardSnapshot]] | None = None,
+    ) -> dict[str, Any]:
+        """Probe & strictly score a single radar model or all models of a provider.
+
+        When the provider is not yet connected (or a transient ``apiKey`` is provided),
+        probes directly against the OpenAI-compatible upstream without writing ``providers.json``
+        or persisting/echoing the transient key.
+        """
+        raw_pid = str(payload.get("providerId") or "").strip()
+        target_model_id = str(payload.get("modelId") or "").strip() or None
+        transient_key = str(payload.get("apiKey") or "").strip() or None
+        override_chat = str(payload.get("chatUrl") or "").strip() or None
+        if not raw_pid:
+            raise ValueError("providerId must be non-empty")
+
+        with self._state_lock:
+            cfg = self._cfg
+        providers_path = resolve_path(cfg.magpie.providers_path)
+        radar_path = resolve_path(cfg.radar.state_path)
+        providers_data = load_json_if_exists(providers_path)
+        radar_snapshot = self.get_radar_snapshot(refresh=False)
+
+        cid = canonical_provider_id(raw_pid)
+        target_prov = next(
+            (
+                p
+                for p in radar_snapshot["providers"]
+                if p["id"] == cid or p.get("magpieProviderId") == raw_pid
+            ),
+            None,
+        )
+        if target_prov is None:
+            raise ValueError(f"Radar provider not found: {raw_pid}")
+
+        is_connected = bool(target_prov.get("connected") and target_prov.get("magpieProviderId"))
+        magpie_pid = (
+            str(target_prov["magpieProviderId"])
+            if is_connected
+            else str(target_prov.get("suggestedMagpieId") or target_prov["id"])
+        )
+        if target_model_id:
+            model_entry = next(
+                (m for m in target_prov["models"] if m["id"] == target_model_id),
+                {"id": target_model_id, "name": target_model_id, "contextWindow": "", "modalities": []},
+            )
+            target_models = [radar_model_to_catalog_model(magpie_pid, model_entry)]
+        else:
+            listed = target_prov["models"][:25]
+            if not listed:
+                raise ValueError("该供应商在雷达清单中暂无模型条目，请指定 modelId 探活")
+            target_models = [radar_model_to_catalog_model(magpie_pid, m) for m in listed]
+
+        now_iso = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        if probe_fn is not None:
+            probes = probe_fn(
+                target_models,
+                magpie_base_url=cfg.magpie.base_url,
+                providers_data=providers_data,
+                probe_cfg=cfg.probe,
+                sync_provider_models=True,
+                probed_at=now_iso,
+                upstream_proxy=cfg.probe.upstream_proxy_url,
+            )
+        elif is_connected and not transient_key:
+            probes = probe_candidates(
+                target_models,
+                magpie_base_url=cfg.magpie.base_url,
+                providers_data=providers_data,
+                probe_cfg=cfg.probe,
+                sync_provider_models=True,
+                probed_at=now_iso,
+                upstream_proxy=cfg.probe.upstream_proxy_url,
+            )
+        else:
+            if not transient_key:
+                raise ValueError("请先在当前卡片填入 API Key 后再探活")
+            chat_url = (
+                override_chat
+                or str(target_prov.get("magpieChatUrl") or "")
+                or str(target_prov.get("baseUrl") or "")
+            ).strip()
+            if not (chat_url.startswith("http://") or chat_url.startswith("https://")):
+                raise ValueError("缺少有效的 OpenAI 兼容 Base URL")
+            probes = probe_upstream_direct(
+                target_models,
+                chat_base_url=chat_url,
+                api_key=transient_key,
+                probe_cfg=cfg.probe,
+                probed_at=now_iso,
+                upstream_proxy=cfg.probe.upstream_proxy_url,
+            )
+        snapshots, lb_errors = self._get_cached_leaderboards(cfg, now_iso, lb_fetcher=lb_fetcher)
+        manual_scores = load_manual_scores(resolve_path(cfg.storage.manual_scores_path))
+        scored_list = score_and_rank(
+            target_models, snapshots, cfg.scoring, manual_scores=manual_scores
+        )
+        scored_by_id = {sc.model.full_id: sc for sc in scored_list}
+
+        results_out: list[dict[str, Any]] = []
+        with self._write_lock:
+            state = load_radar_state(radar_path)
+            saved_probes = dict(state.get("probeResults") or {})
+            for m in target_models:
+                pr = probes.get(m.full_id)
+                sc = scored_by_id.get(m.full_id)
+                entry = {
+                    "fullId": m.full_id,
+                    "providerId": magpie_pid,
+                    "modelId": m.upstream_id,
+                    "alive": bool(pr and pr.alive),
+                    "statusCode": pr.status_code if pr else None,
+                    "reason": pr.reason if pr else "not_probed",
+                    "via": pr.via if pr else None,
+                    "probedAt": now_iso,
+                    "scored": bool(sc and sc.scored),
+                    "score": sc.composite_score if sc else None,
+                    "matchedScores": [
+                        {
+                            "source": ms.source_id,
+                            "version": ms.version,
+                            "rawScore": ms.raw_score,
+                            "normalizedScore": ms.normalized_score,
+                            "matchedName": ms.matched_name,
+                        }
+                        for ms in (sc.matched_scores if sc else ())
+                    ],
+                }
+                saved_probes[m.full_id] = entry
+                results_out.append(entry)
+            state["probeResults"] = saved_probes
+            save_radar_state(radar_path, state)
+
+        self.publish_event(
+            "radar_probe_done",
+            {
+                "providerId": magpie_pid,
+                "modelId": target_model_id,
+                "count": len(results_out),
+                "aliveCount": sum(1 for r in results_out if r["alive"]),
+                "at": now_iso,
+            },
+        )
+        return {
+            "probeResults": results_out,
+            "leaderboardErrors": lb_errors,
+            "radar": self.get_radar_snapshot(refresh=False),
+        }

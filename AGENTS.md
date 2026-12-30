@@ -7,6 +7,7 @@
 1. **禁止触碰 Pi 侧配置**：Pi 侧固定认 `group/free-loop`（以及用户在 magpie 既有创建的 `free-text-loop`）。禁止修改 Pi 配置文件、禁止重命名或删除现有组。
 2. **只做离线成员维护，不介入请求路径**：禁止在脚本中实现请求时 drain、失败重试、冷却状态机（cooldown）、负载均衡或逐请求路由选择；这些完全交由 magpie 的 `routing: "drain"` 处理。
 3. **保留组既有属性**：更新 `providers.json` 时只维护已配置目标组（`free-loop` 与 `free-text-loop`）的 `members`（以及经明确配置允许同步的对应 `provider.models` 白名单），不得篡改 `routing`、`context`、`name`、`note` 等其他字段或其余组/provider 配置。
+   - **唯一例外（用户主动触发）**：Web 控制面“免费渠道雷达”的 `POST /api/radar/connect` 被授权在用户明确提交时，向 `providers.json` 原子新增或合并**单个目标 provider**（`id`/`name`/`chat`/`key`/`models`/`website`/`keysUrl`），`DELETE /api/radar/provider` 被授权在用户明确确认时原子移除**单个目标 provider** 及其在受管组（`free-loop` / `free-text-loop`）中的 `<provider_id>/*` 成员，均走同一套“时间戳备份 → 临时文件校验 + `fsync` → `os.replace` → `/v1/models` 校验”流程；不得触碰 Pi 配置、其余 provider 与任何组属性。提交的明文 API Key 严禁出现在 HTTP 响应、SSE 事件、错误信息与日志中，前端仅可见布尔 `hasKey`。
 4. **禁止半截写 `providers.json`**：任何对真实 `providers.json` 的写入必须先做变更比对（一致则跳过），再依次执行“带时间戳 UTF-8 备份 → 同目录临时文件写入 → JSON 反序列化校验 + `fsync` → `os.replace` 原子覆盖 → 请求 `/v1/models` 确认 `group/free-loop` 在线”。
 5. **免 API Key 与禁猜名原则**：所有榜单数据必须来自免 key 公开数据源（Terminal-Bench 官方页、LMArena 官网或其 Hugging Face 公开数据）；榜单名与模型 ID 必须经确定性归一化后精确匹配，严禁使用模糊匹配或相似度猜测。
 

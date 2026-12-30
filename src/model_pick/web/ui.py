@@ -414,6 +414,18 @@ _HTML = """<!DOCTYPE html>
       font-weight: 600;
       color: var(--ink);
     }
+    .cfg-subhead {
+      margin: 16px 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    .cfg-note {
+      margin: 0 0 8px;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
     .form-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -430,7 +442,7 @@ _HTML = """<!DOCTYPE html>
       font-weight: 500;
       color: var(--ink-muted);
     }
-    input[type="number"], input[type="text"], select {
+    input[type="number"], input[type="text"], input[type="password"], select {
       font-family: var(--sans);
       font-size: 13px;
       padding: 6px 8px;
@@ -515,6 +527,66 @@ _HTML = """<!DOCTYPE html>
     .cost-cny { font-weight: 600; color: #0f766e; font-family: var(--mono); }
     .channel-details summary { cursor: pointer; font-size: 11.5px; color: var(--ink-muted); }
     .channel-list { margin: 4px 0 0 0; padding-left: 16px; font-size: 11.5px; color: var(--ink-muted); }
+    .radar-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; margin-bottom: 14px; }
+    .radar-search { padding: 5px 9px; border: 1px solid var(--border); border-radius: 4px; font-size: 13px; min-width: 190px; background: var(--surface); color: var(--ink); }
+    .radar-list { display: flex; flex-direction: column; gap: 12px; }
+    .radar-card { background: var(--surface); border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+    .radar-card.connected { border-color: #60a5fa; box-shadow: inset 4px 0 0 #1d4ed8; }
+    .radar-card.card-req { opacity: 0.88; }
+    .radar-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--surface-muted); border-bottom: 1px solid var(--border); }
+    .radar-card-head > div { min-width: 0; }
+    .radar-card.connected .radar-card-head { background: #eff6ff; }
+    .radar-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .radar-card-title h3 { margin: 0; font-size: 15px; font-weight: 600; }
+    .radar-card-body { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .radar-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-muted); overflow-wrap: anywhere; }
+    .card-status-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: #f8fafc; border: 1px solid var(--border); border-radius: 5px; font-size: 12.5px; }
+    .card-status-select {
+      height: 32px;
+      padding: 0 28px 0 10px;
+      font-family: var(--sans);
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background-color: var(--surface);
+      color: var(--ink);
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23526071' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      background-size: 12px;
+      cursor: pointer;
+    }
+    .card-status-select:hover { border-color: #94a3b8; }
+    .card-status-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14); }
+    .radar-note-input {
+      height: 32px;
+      flex: 1 1 220px;
+      max-width: 360px;
+      min-width: 180px;
+      padding: 0 10px;
+      font-family: var(--sans);
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .radar-note-input:hover { border-color: #94a3b8; }
+    .radar-note-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14); }
+    .radar-note-btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
+    .radar-link-btn { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--accent); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+    .radar-link-btn:hover { background: var(--surface-muted); }
+    .radar-models-wrap summary { cursor: pointer; font-size: 12.5px; font-weight: 500; color: var(--ink); padding: 4px 0; }
+    .radar-key-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 4px; }
+    .radar-key-input { flex: 1 1 260px; min-width: 180px; }
+    .radar-url-input { flex: 1 1 220px; min-width: 180px; font-family: var(--mono); font-size: 12px; }
+    .radar-row-ops { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .radar-card-banner { padding: 6px 10px; border-radius: 4px; font-size: 12px; display: none; }
+    .radar-card-banner.show { display: block; }
+    .radar-card-banner.ok { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid #bbf7d0; }
+    .radar-card-banner.err { background: var(--err-bg); color: var(--err-fg); border: 1px solid #fecaca; }
   </style>
 </head>
 <body>
@@ -527,6 +599,7 @@ _HTML = """<!DOCTYPE html>
       <div id="viewSwitcher" class="scope-switcher" role="tablist" aria-label="主视图切换">
         <button type="button" class="scope-btn active" data-view="groups">分组与对账</button>
         <button type="button" class="scope-btn" data-view="usage">每日用量与计费</button>
+        <button type="button" class="scope-btn" data-view="radar">免费渠道雷达</button>
       </div>
     </div>
     <div class="status-strip">
@@ -715,6 +788,27 @@ _HTML = """<!DOCTYPE html>
               <input id="cfgRequireScored" type="checkbox" />
               <label for="cfgRequireScored">仅保留有榜单分数的模型（全无分直接跳过）</label>
             </div>
+            <div class="cfg-subhead">探活兜底直连代理（可选）</div>
+            <p class="cfg-note">仅在 magpie 返回 403 model unticked 时用于兜底直连上游。留空表示沿用进程环境变量 HTTP(S)_PROXY；填写后只作用于该直连请求，不经 magpie 网关。</p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="cfgProbeProxyHost">代理地址</label>
+                <input id="cfgProbeProxyHost" type="text" autocomplete="off" placeholder="例如 127.0.0.1" />
+              </div>
+              <div class="field">
+                <label for="cfgProbeProxyPort">代理端口</label>
+                <input id="cfgProbeProxyPort" type="number" min="1" max="65535" step="1" autocomplete="off" placeholder="例如 7894" />
+              </div>
+              <div class="field">
+                <label for="cfgProbeProxyUser">认证用户名（可空）</label>
+                <input id="cfgProbeProxyUser" type="text" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="cfgProbeProxyPass">认证密码（可空）</label>
+                <input id="cfgProbeProxyPass" type="password" autocomplete="new-password" />
+              </div>
+            </div>
+            <div id="probeProxyHint" class="cfg-note" aria-live="polite"></div>
           </div>
 
           <div class="cfg-section" style="border-bottom:none;margin-bottom:4px;">
@@ -848,6 +942,39 @@ _HTML = """<!DOCTYPE html>
     </div>
   </section>
 
+  <section id="radarWorkspace" class="usage-workspace">
+    <div class="panel">
+      <div class="panel-header">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2>免费渠道雷达（双源发现与接入）</h2>
+          <span class="pill">xinrui-z/free-llm</span>
+          <span class="pill">awesome-freellm-apis</span>
+        </div>
+        <div class="actions">
+          <span id="radarUpdated" class="mono muted" style="font-size:12px;"></span>
+          <button id="btnRefreshRadar" type="button" class="primary">立即刷新双源清单</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="radarBanner" class="banner"></div>
+        <div id="radarKpis" class="kpi-grid"></div>
+
+        <div class="radar-toolbar">
+          <div class="filter-chips" id="radarFilterChips">
+            <button type="button" class="chip-btn active" data-rfilter="all">全部</button>
+            <button type="button" class="chip-btn" data-rfilter="no_card">仅免卡</button>
+            <button type="button" class="chip-btn" data-rfilter="hide_card_req">隐藏需绑卡</button>
+            <button type="button" class="chip-btn" data-rfilter="connected">已接入</button>
+            <button type="button" class="chip-btn" data-rfilter="unconnected">未接入</button>
+          </div>
+          <input id="radarSearchInput" class="radar-search" type="text" placeholder="搜索平台名、域名或模型 ID..." />
+        </div>
+
+        <div id="radarList" class="radar-list"><div class="muted">点击“免费渠道雷达”加载...</div></div>
+      </div>
+    </div>
+  </section>
+
   <div id="drawerOverlay" class="drawer-overlay" style="display:none;"></div>
   <footer class="page-foot">providers.json ETag: <span id="providersEtag" class="mono muted"></span></footer>
 
@@ -944,6 +1071,34 @@ _HTML = """<!DOCTYPE html>
       hint.textContent = ok ? `三榜权重之和 = ${sum.toFixed(2)}（正常）` : `⚠ 三榜权重之和 = ${sum.toFixed(2)}，不等于 1，请检查配置`;
       hint.style.color = ok ? "" : "var(--warn-fg)";
       hint.style.fontWeight = ok ? "" : "600";
+    }
+
+    let lastProbeCfg = null;
+    function updateProbeProxyHint(probe) {
+      if (probe) lastProbeCfg = probe;
+      const hint = document.getElementById("probeProxyHint");
+      if (!hint) return;
+      const host = document.getElementById("cfgProbeProxyHost").value.trim();
+      const port = document.getElementById("cfgProbeProxyPort").value.trim();
+      const user = document.getElementById("cfgProbeProxyUser").value.trim();
+      const effective = (lastProbeCfg && lastProbeCfg.upstreamProxyUrl) || "";
+      const typed = host && port ? `http://${user ? user + "@" : ""}${host}:${port}` : "";
+      if (typed && typed === effective) {
+        hint.textContent = `当前生效代理：${typed}（仅 403 未勾选时生效）`;
+        hint.style.color = "";
+      } else if (typed) {
+        hint.textContent = `保存后兜底直连将经 ${typed} 出站（仅 403 未勾选时生效）`;
+        hint.style.color = "var(--warn-fg)";
+      } else if (host || port || user) {
+        hint.textContent = "代理地址与端口需同时填写（认证可留空），否则保存会被校验拒绝。";
+        hint.style.color = "var(--warn-fg)";
+      } else if (effective) {
+        hint.textContent = `保存后将不再使用代理（当前生效：${effective}）`;
+        hint.style.color = "var(--warn-fg)";
+      } else {
+        hint.textContent = "当前未配置：兜底直连沿用进程环境变量 HTTP(S)_PROXY。";
+        hint.style.color = "var(--warn-fg)";
+      }
     }
 
     function showBanner(id, ok, text) {
@@ -1418,6 +1573,12 @@ _HTML = """<!DOCTYPE html>
         document.getElementById("cfgKiloEnabled").checked = c.discovery.kilo_enabled;
         document.getElementById("cfgSyncTicks").checked = c.reconciliation.sync_provider_models;
         document.getElementById("cfgRequireScored").checked = c.scoring.require_scored !== false;
+        const probe = c.probe || {};
+        document.getElementById("cfgProbeProxyHost").value = probe.upstream_proxy_host || "";
+        document.getElementById("cfgProbeProxyPort").value = probe.upstream_proxy_port || "";
+        document.getElementById("cfgProbeProxyUser").value = probe.upstream_proxy_username || "";
+        document.getElementById("cfgProbeProxyPass").value = probe.upstream_proxy_password || "";
+        updateProbeProxyHint(probe);
 
         document.getElementById("cfgGroupSectionTitle").textContent = `2. 当前选中组过滤规则 (${gid})`;
         const grpCfg = (c.groups || []).find(g => g.id === gid) || {};
@@ -1774,6 +1935,10 @@ _HTML = """<!DOCTYPE html>
         kilo_enabled: document.getElementById("cfgKiloEnabled").checked,
         sync_provider_models: document.getElementById("cfgSyncTicks").checked,
         require_scored: document.getElementById("cfgRequireScored").checked,
+        upstream_proxy_host: document.getElementById("cfgProbeProxyHost").value.trim(),
+        upstream_proxy_port: Number(document.getElementById("cfgProbeProxyPort").value || 0),
+        upstream_proxy_username: document.getElementById("cfgProbeProxyUser").value.trim(),
+        upstream_proxy_password: document.getElementById("cfgProbeProxyPass").value,
         group_patch: (() => {
           const mode = document.getElementById("cfgGroupInputModality").value;
           return {
@@ -1812,17 +1977,24 @@ _HTML = """<!DOCTYPE html>
     });
 
     const es = new EventSource("/api/events");
-    ["cycle_started", "stage", "discovery_done", "leaderboard_done", "probe_result", "cycle_finished", "cycle_error", "config_updated", "rollback_completed", "manual_order_updated", "manual_order_unlocked", "manual_scores_updated"].forEach(ev => {
+    ["cycle_started", "stage", "discovery_done", "leaderboard_done", "probe_result", "cycle_finished", "cycle_error", "config_updated", "rollback_completed", "manual_order_updated", "manual_order_unlocked", "manual_scores_updated", "radar_updated", "radar_provider_connected", "radar_provider_removed", "radar_probe_done"].forEach(ev => {
       es.addEventListener(ev, (msg) => {
         appendLog(summarizeEvent(ev, msg.data));
-        if (ev === "cycle_finished" || ev === "config_updated" || ev === "rollback_completed" || ev === "manual_order_updated" || ev === "manual_order_unlocked" || ev === "manual_scores_updated") {
+        if (ev === "cycle_finished" || ev === "config_updated" || ev === "rollback_completed" || ev === "manual_order_updated" || ev === "manual_order_unlocked" || ev === "manual_scores_updated" || ev === "radar_provider_connected" || ev === "radar_provider_removed") {
           refreshState();
+        }
+        if ((ev === "radar_updated" || ev === "radar_provider_connected" || ev === "radar_provider_removed" || ev === "radar_probe_done") && activeView === "radar") {
+          refreshRadar(false);
         }
       });
     });
     ["cfgAaWeight", "cfgTbWeight", "cfgLmWeight"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("input", updateWeightHint);
+    });
+    ["cfgProbeProxyHost", "cfgProbeProxyPort", "cfgProbeProxyUser"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", () => updateProbeProxyHint());
     });
     document.getElementById("drawerOverlay").addEventListener("click", closeDrawer);
     document.addEventListener("keydown", (e) => {
@@ -1848,8 +2020,10 @@ _HTML = """<!DOCTYPE html>
       });
       document.getElementById("groupsWorkspace").style.display = view === "groups" ? "" : "none";
       document.getElementById("usageWorkspace").classList.toggle("active", view === "usage");
+      document.getElementById("radarWorkspace").classList.toggle("active", view === "radar");
       document.getElementById("groupSwitcher").style.display = view === "groups" ? "" : "none";
       if (view === "usage") refreshUsage();
+      if (view === "radar") refreshRadar(false);
     }
 
     async function refreshUsage(selectedDate = null) {
@@ -2116,6 +2290,456 @@ _HTML = """<!DOCTYPE html>
     });
     const btnClosePricing = document.getElementById("btnClosePricingEditor");
     if (btnClosePricing) btnClosePricing.addEventListener("click", closeDrawer);
+
+    let latestRadar = null;
+    let radarFilter = "all";
+    const draftKeyByProvider = {};
+    const draftUrlByProvider = {};
+    const expandedRadarProviders = new Set();
+    const keyEditorOpenByProvider = new Set();
+    const cardBannerByProvider = {};
+
+    function onRadarDetailsToggle(pid, isOpen) {
+      if (isOpen) expandedRadarProviders.add(pid);
+      else expandedRadarProviders.delete(pid);
+    }
+
+    function setCardBanner(pid, ok, text) {
+      if (!text) delete cardBannerByProvider[pid];
+      else cardBannerByProvider[pid] = { ok: Boolean(ok), text: String(text) };
+      const el = document.getElementById(`rcb-${pid}`);
+      if (!el) return;
+      if (!text) {
+        el.className = "radar-card-banner";
+        el.textContent = "";
+      } else {
+        el.className = "radar-card-banner show " + (ok ? "ok" : "err");
+        el.textContent = text;
+      }
+    }
+
+    function updateRadarCardButtons(pid) {
+      const p = (latestRadar && latestRadar.providers || []).find(x => x.id === pid);
+      const canAct = Boolean((p && p.connected) || (draftKeyByProvider[pid] || "").trim());
+      document.querySelectorAll(".js-probe-btn").forEach(btn => {
+        if (btn.dataset.pid === pid) btn.disabled = !canAct;
+      });
+      document.querySelectorAll(".js-connect-btn").forEach(btn => {
+        if (btn.dataset.pid === pid) btn.disabled = !canAct;
+      });
+    }
+
+    function onRadarKeyInput(pid, value) {
+      draftKeyByProvider[pid] = value;
+      updateRadarCardButtons(pid);
+    }
+
+    function onRadarUrlInput(pid, value) {
+      draftUrlByProvider[pid] = value;
+    }
+
+    function toggleRadarKeyEditor(pid) {
+      if (keyEditorOpenByProvider.has(pid)) keyEditorOpenByProvider.delete(pid);
+      else keyEditorOpenByProvider.add(pid);
+      renderRadarList();
+    }
+
+    function radarCardBadge(p) {
+      const ov = p.userOverride;
+      if (ov && ov.cardStatus === "no_card") {
+        return { cls: "ok", text: "实测免卡" };
+      }
+      if (ov && ov.cardStatus === "card_required") {
+        return { cls: "err", text: "实测需卡" };
+      }
+      const up = p.upstreamCardStatus || "unknown";
+      const lbl = p.upstreamAccessLabel || "";
+      if (up === "no_card") return { cls: "ok", text: `上游免卡${lbl && lbl !== "免卡" ? " · " + lbl : ""}` };
+      if (up === "card_required") return { cls: "err", text: `上游需卡${lbl && lbl !== "需绑卡" ? " · " + lbl : ""}` };
+      return { cls: "warn", text: lbl || "未标注" };
+    }
+
+    async function refreshRadar(forceRefresh = false) {
+      const btn = document.getElementById("btnRefreshRadar");
+      if (forceRefresh) {
+        btn.disabled = true;
+        btn.textContent = "拉取双源中...";
+      }
+      try {
+        const res = forceRefresh
+          ? await fetch("/api/radar/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+          : await fetch("/api/radar", { cache: "no-store" });
+        const data = await res.json();
+        if (!res.ok) {
+          showBanner("radarBanner", false, data.error || "加载雷达清单失败");
+          return;
+        }
+        renderRadar(data);
+        if (forceRefresh) {
+          const errs = data.fetchErrors || [];
+          showBanner("radarBanner", errs.length === 0, errs.length ? `已刷新（部分源异常: ${errs.join(" | ")}）` : `已刷新双源清单，共 ${data.summary.total} 个平台`);
+        }
+      } catch (err) {
+        showBanner("radarBanner", false, `网络异常: ${err}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "立即刷新双源清单";
+      }
+    }
+
+    function renderRadar(data) {
+      latestRadar = data;
+      document.getElementById("radarUpdated").textContent = data.fetchedAt
+        ? `上次同步 ${formatLocalTime(data.fetchedAt)} · 周期 ${data.refreshIntervalHours}h`
+        : "尚未同步";
+      const s = data.summary || {};
+      document.getElementById("radarKpis").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">收录平台总数</div>
+          <div class="kpi-value">${fmtNum(s.total)}</div>
+          <div class="kpi-sub">双源按规范 ID 合并去重</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">已接入 magpie</div>
+          <div class="kpi-value" style="color:#1d4ed8;">${fmtNum(s.connected)}</div>
+          <div class="kpi-sub">按域名与别名表高亮</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">免卡可用</div>
+          <div class="kpi-value" style="color:#15803d;">${fmtNum(s.noCard)}</div>
+          <div class="kpi-sub">含实测覆盖标注</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">需绑卡 / 待核实</div>
+          <div class="kpi-value" style="color:${s.cardRequired ? "#b91c1c" : "#b45309"};">${fmtNum(s.cardRequired)} / ${fmtNum(s.unknown)}</div>
+          <div class="kpi-sub">可随时切换每行免卡状态</div>
+        </div>
+      `;
+      if ((data.fetchErrors || []).length && !document.getElementById("radarBanner").classList.contains("show")) {
+        showBanner("radarBanner", false, `部分源拉取异常: ${data.fetchErrors.join(" | ")}`);
+      }
+      renderRadarList();
+    }
+
+    function renderRadarList() {
+      const box = document.getElementById("radarList");
+      if (!latestRadar) return;
+      const kw = (document.getElementById("radarSearchInput").value || "").trim().toLowerCase();
+      const rows = (latestRadar.providers || []).filter(p => {
+        if (radarFilter === "no_card" && p.effectiveCardStatus !== "no_card") return false;
+        if (radarFilter === "hide_card_req" && p.effectiveCardStatus === "card_required") return false;
+        if (radarFilter === "connected" && !p.connected) return false;
+        if (radarFilter === "unconnected" && p.connected) return false;
+        if (!kw) return true;
+        if (String(p.name || "").toLowerCase().includes(kw)) return true;
+        if (String(p.id || "").toLowerCase().includes(kw)) return true;
+        if (String(p.baseUrl || "").toLowerCase().includes(kw)) return true;
+        return (p.models || []).some(m => String(m.id || "").toLowerCase().includes(kw));
+      });
+      if (!rows.length) {
+        box.innerHTML = '<div class="muted">当前筛选下暂无匹配平台。</div>';
+        return;
+      }
+      box.innerHTML = rows.map(p => {
+        const cb = radarCardBadge(p);
+        const curSel = p.userOverride ? p.userOverride.cardStatus : "follow_upstream";
+        const curNote = p.userOverride ? (p.userOverride.note || "") : "";
+        const srcBadges = (p.sources || []).map(src => `<span class="pill">${esc(src)}</span>`).join(" ");
+        const connBadge = p.connected
+          ? `<span class="pill mm">已接入 · ${esc(p.magpieProviderId)}</span>${p.hasKey ? ' <span class="pill ok">Key 已配置</span>' : ""}`
+          : '<span class="pill">未接入</span>';
+        const signupBtn = p.signupUrl
+          ? `<a class="radar-link-btn" href="${esc(p.signupUrl)}" target="_blank" rel="noopener noreferrer">去注册 / 申请 Key ↗</a>`
+          : "";
+        const draftKey = draftKeyByProvider[p.id] || "";
+        const draftUrl = (p.id in draftUrlByProvider) ? draftUrlByProvider[p.id] : (p.magpieChatUrl || p.baseUrl || "");
+        const canAct = Boolean(p.connected || draftKey.trim());
+        const probeDisabled = canAct ? "" : 'disabled title="请先在当前卡片填入 API Key"';
+        const showKeyBar = !p.connected || keyEditorOpenByProvider.has(p.id);
+        const needUrlInput = !p.baseUrl || keyEditorOpenByProvider.has(p.id);
+        const cardBanner = cardBannerByProvider[p.id] || null;
+        const modelRows = (p.models || []).map(m => {
+          const pr = m.probeResult || null;
+          let prHtml = '<span class="muted">未探测</span>';
+          if (pr) {
+            if (pr.alive) {
+              prHtml = `<span class="pill ok">存活 (${esc(pr.via || "magpie")})</span>`;
+            } else if (pr.reason === "skipped_unscored") {
+              prHtml = '<span class="pill warn">跳过探活（无榜分）</span>';
+            } else {
+              prHtml = `<span class="pill err" title="${esc(pr.reason || "")}">失败: ${esc(String(pr.reason || "").slice(0, 32))}</span>`;
+            }
+          }
+          const scoreTip = (m.matchedScores || []).map(ms => `${ms.source}: ${ms.rawScore}`).join(" · ");
+          let scoreHtml = "-";
+          if (m.scored && m.score !== null && m.score !== undefined) {
+            const normTag = m.scoreSource === "normalized_match" ? ' <span class="muted" style="font-size:11px;">(关联)</span>' : "";
+            scoreHtml = `<strong class="mono" title="${esc(scoreTip)}">${esc(m.score)}</strong>${normTag}`;
+          } else if (pr) {
+            scoreHtml = '<span class="muted">无榜分</span>';
+          }
+          const grpBadges = (m.inGroups || []).map(g => `<span class="pill ${g === "free-loop" ? "mm" : "txt"}">${esc(g)}</span>`).join(" ");
+          const tickBadge = m.tickedInMagpie ? '<span class="pill ok">已勾选</span>' : "";
+          const connectCellHtml = m.tickedInMagpie
+            ? '<span class="pill ok">已接入</span>'
+            : `<button type="button" class="mini-btn primary js-connect-btn" data-pid="${esc(p.id)}" ${probeDisabled} onclick="connectRadarModel('${esc(p.id)}', '${esc(m.id)}')">接入</button>`;
+          return `
+            <tr>
+              <td><div class="mono">${esc(m.id)}</div></td>
+              <td class="mono">${esc(m.contextWindow || "-")}</td>
+              <td>${esc((m.modalities || []).join(", ") || "-")}</td>
+              <td><div style="display:flex;gap:4px;flex-wrap:wrap;">${tickBadge}${grpBadges || (tickBadge ? "" : '<span class="muted">-</span>')}</div></td>
+              <td>${prHtml}</td>
+              <td class="mono">${scoreHtml}</td>
+              <td>
+                <div class="radar-row-ops">
+                  <button type="button" class="mini-btn js-probe-btn" data-pid="${esc(p.id)}" ${probeDisabled} onclick="probeRadarTarget('${esc(p.id)}', '${esc(m.id)}')">探活+评分</button>
+                  ${connectCellHtml}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+        const keyBarHtml = showKeyBar ? `
+          <div class="radar-key-bar">
+            <input class="radar-key-input" id="rk-${esc(p.id)}" type="password" autocomplete="new-password" value="${esc(draftKey)}" placeholder="${p.connected ? "输入新 API Key（保存后不回显）" : "填入 API Key 即可探活/评分，确认可用再点模型接入"}" oninput="onRadarKeyInput('${esc(p.id)}', this.value)" />
+            ${needUrlInput ? `<input class="radar-url-input" id="ru-${esc(p.id)}" type="text" value="${esc(draftUrl)}" placeholder="OpenAI 兼容 Base URL" oninput="onRadarUrlInput('${esc(p.id)}', this.value)" />` : ""}
+            ${p.connected ? `<button type="button" class="mini-btn primary" onclick="saveRadarProviderKey('${esc(p.id)}')">保存新 Key</button><button type="button" class="mini-btn" onclick="toggleRadarKeyEditor('${esc(p.id)}')">收起</button>` : ""}
+          </div>
+        ` : "";
+        return `
+          <article class="radar-card ${p.connected ? "connected" : ""} ${p.effectiveCardStatus === "card_required" ? "card-req" : ""}">
+            <div class="radar-card-head">
+              <div>
+                <div class="radar-card-title">
+                  <h3>${esc(p.name)}</h3>
+                  ${connBadge}
+                  <span class="pill ${cb.cls}">${esc(cb.text)}</span>
+                  ${srcBadges}
+                </div>
+                <div class="radar-card-meta" style="margin-top:4px;">
+                  <span class="mono">${esc(p.baseUrl || "未提供 Base URL")}</span>
+                  <span>模型 ${esc((p.models || []).length)} 条${p.reportedModelCount > (p.models || []).length ? `（来源标注 ${esc(p.reportedModelCount)}）` : ""}</span>
+                  ${p.lastVerified ? `<span>上游核验 ${esc(p.lastVerified)}</span>` : ""}
+                </div>
+              </div>
+              <div class="actions">
+                ${signupBtn}
+                ${p.connected ? `<button type="button" onclick="toggleRadarKeyEditor('${esc(p.id)}')">${keyEditorOpenByProvider.has(p.id) ? "收起 Key" : "更换 Key"}</button>` : ""}
+                <button type="button" class="js-probe-btn" data-pid="${esc(p.id)}" ${probeDisabled} onclick="probeRadarTarget('${esc(p.id)}', null)">探活此供应商</button>
+                ${p.connected ? `<button type="button" class="danger" onclick="removeRadarProvider('${esc(p.id)}', '${esc(p.magpieProviderId)}')">移除供应商</button>` : ""}
+              </div>
+            </div>
+            <div class="radar-card-body">
+              ${p.description ? `<div class="muted" style="font-size:12.5px;">${esc(p.description)}</div>` : ""}
+              ${keyBarHtml}
+              <div id="rcb-${esc(p.id)}" class="radar-card-banner${cardBanner ? " show " + (cardBanner.ok ? "ok" : "err") : ""}">${cardBanner ? esc(cardBanner.text) : ""}</div>
+              <div class="card-status-ctrl">
+                <span class="muted">免卡状态（可随时修改）：</span>
+                <select class="card-status-select" id="rcs-${esc(p.id)}" onchange="saveRadarCardStatus('${esc(p.id)}')">
+                  <option value="follow_upstream" ${curSel === "follow_upstream" ? "selected" : ""}>跟随上游（${esc(p.upstreamAccessLabel || "未标注")}）</option>
+                  <option value="no_card" ${curSel === "no_card" ? "selected" : ""}>实测免卡</option>
+                  <option value="card_required" ${curSel === "card_required" ? "selected" : ""}>实测需卡</option>
+                </select>
+                <input class="radar-note-input" id="rcn-${esc(p.id)}" type="text" value="${esc(curNote)}" placeholder="备注（如：2026-12 改为需绑卡）" />
+                <button type="button" class="radar-note-btn" onclick="saveRadarCardStatus('${esc(p.id)}')">保存备注</button>
+              </div>
+              <details class="radar-models-wrap" ${expandedRadarProviders.has(p.id) ? "open" : ""} ontoggle="onRadarDetailsToggle('${esc(p.id)}', this.open)">
+                <summary>展开模型列表（${esc((p.models || []).length)}）${p.matchedTickedModelsCount ? ` · 已勾选 ${esc(p.matchedTickedModelsCount)}` : ""}</summary>
+                <div class="table-wrap" style="margin-top:6px;">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>模型 ID</th>
+                        <th>上下文</th>
+                        <th>模态</th>
+                        <th>magpie 状态</th>
+                        <th>探活结果</th>
+                        <th>三榜综合分</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>${modelRows || '<tr><td colspan="7" class="muted">暂无模型明细</td></tr>'}</tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    async function saveRadarCardStatus(providerId) {
+      const sel = document.getElementById(`rcs-${providerId}`);
+      const noteEl = document.getElementById(`rcn-${providerId}`);
+      if (!sel) return;
+      const res = await fetch("/api/radar/card-status", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          providerId,
+          cardStatus: sel.value,
+          note: noteEl ? noteEl.value.trim() : "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCardBanner(providerId, false, data.error || "保存免卡状态失败");
+        return;
+      }
+      setCardBanner(providerId, true, "已更新免卡状态标注");
+      renderRadar(data);
+    }
+
+    async function removeRadarProvider(canonicalId, magpieProviderId) {
+      if (!latestRadar) return;
+      if (!confirm(`确定将供应商 ${magpieProviderId} 及其在 free-loop / free-text-loop 中的模型一并从 magpie providers.json 移除吗？（移除前会自动备份）`)) {
+        return;
+      }
+      setCardBanner(canonicalId, true, `正在移除供应商 ${magpieProviderId}...`);
+      const res = await fetch(`/api/radar/provider?providerId=${encodeURIComponent(magpieProviderId)}`, {
+        method: "DELETE",
+        headers: {
+          "If-Match": latestRadar.providersEtag || "",
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCardBanner(canonicalId, false, data.error || `移除 ${magpieProviderId} 失败`);
+        return;
+      }
+      delete draftKeyByProvider[canonicalId];
+      keyEditorOpenByProvider.delete(canonicalId);
+      const info = data.removeResult || {};
+      const pruned = info.removedGroupMembers || 0;
+      setCardBanner(canonicalId, true, `已从 magpie 移除供应商 ${magpieProviderId}${pruned ? `（同步清理 ${pruned} 个组内模型）` : ""}，已自动备份`);
+      renderRadar(data);
+      refreshState();
+    }
+
+    async function connectRadarModel(canonicalId, modelId) {
+      if (!latestRadar) return;
+      const p = (latestRadar.providers || []).find(x => x.id === canonicalId);
+      if (!p) return;
+      const key = (draftKeyByProvider[canonicalId] || "").trim();
+      if (!p.connected && !key) {
+        setCardBanner(canonicalId, false, "请先在当前卡片填入 API Key");
+        const input = document.getElementById(`rk-${canonicalId}`);
+        if (input) input.focus();
+        return;
+      }
+      expandedRadarProviders.add(canonicalId);
+      setCardBanner(canonicalId, true, `正在接入模型 ${modelId}...`);
+      const res = await fetch("/api/radar/connect", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "If-Match": latestRadar.providersEtag || "",
+        },
+        body: JSON.stringify({
+          providerId: p.magpieProviderId || p.suggestedMagpieId || p.id,
+          name: p.magpieProviderName || p.name || p.id,
+          chatUrl: (draftUrlByProvider[canonicalId] || p.magpieChatUrl || p.baseUrl || "").trim(),
+          apiKey: key,
+          models: [modelId],
+          website: p.websiteUrl || "",
+          keysUrl: p.signupUrl || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCardBanner(canonicalId, false, data.error || `接入 ${modelId} 失败`);
+        return;
+      }
+      delete draftKeyByProvider[canonicalId];
+      keyEditorOpenByProvider.delete(canonicalId);
+      const info = data.connectResult || {};
+      const msg = info.created
+        ? `已接入模型 ${modelId}（已自动添加供应商 ${info.providerId}，Key 不回显）`
+        : `已将模型 ${modelId} 加入供应商 ${info.providerId}`;
+      setCardBanner(canonicalId, true, msg);
+      renderRadar(data);
+      refreshState();
+    }
+
+    async function saveRadarProviderKey(canonicalId) {
+      if (!latestRadar) return;
+      const p = (latestRadar.providers || []).find(x => x.id === canonicalId);
+      if (!p) return;
+      const key = (draftKeyByProvider[canonicalId] || "").trim();
+      if (!key) {
+        setCardBanner(canonicalId, false, "请输入新的 API Key");
+        return;
+      }
+      const res = await fetch("/api/radar/connect", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "If-Match": latestRadar.providersEtag || "",
+        },
+        body: JSON.stringify({
+          providerId: p.magpieProviderId || p.suggestedMagpieId || p.id,
+          name: p.magpieProviderName || p.name || p.id,
+          chatUrl: (draftUrlByProvider[canonicalId] || p.magpieChatUrl || p.baseUrl || "").trim(),
+          apiKey: key,
+          models: [],
+          website: p.websiteUrl || "",
+          keysUrl: p.signupUrl || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCardBanner(canonicalId, false, data.error || "保存新 Key 失败");
+        return;
+      }
+      delete draftKeyByProvider[canonicalId];
+      keyEditorOpenByProvider.delete(canonicalId);
+      setCardBanner(canonicalId, true, `已更新 ${p.magpieProviderId || p.id} 的 API Key（已备份并校验 /v1/models）`);
+      renderRadar(data);
+      refreshState();
+    }
+
+    async function probeRadarTarget(providerId, modelId) {
+      if (!latestRadar) return;
+      const p = (latestRadar.providers || []).find(x => x.id === providerId);
+      const key = (draftKeyByProvider[providerId] || "").trim();
+      const chatUrl = (draftUrlByProvider[providerId] || (p && (p.magpieChatUrl || p.baseUrl)) || "").trim();
+      if ((!p || !p.connected) && !key) {
+        setCardBanner(providerId, false, "请先在当前卡片填入 API Key 后再探活");
+        const input = document.getElementById(`rk-${providerId}`);
+        if (input) input.focus();
+        return;
+      }
+      expandedRadarProviders.add(providerId);
+      setCardBanner(providerId, true, modelId ? `正在探活并评分 ${modelId}...` : `正在探活并评分 ${providerId}...`);
+      const res = await fetch("/api/radar/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providerId, modelId, apiKey: key || null, chatUrl: chatUrl || null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCardBanner(providerId, false, data.error || "探活评分失败");
+        return;
+      }
+      const list = data.probeResults || [];
+      const aliveCnt = list.filter(x => x.alive).length;
+      const scoredCnt = list.filter(x => x.scored).length;
+      const note = !p.connected ? "（尚未写入 magpie，确认可用后点对应模型“接入”）" : "";
+      setCardBanner(providerId, true, `探活完成：共 ${list.length} 个模型，存活 ${aliveCnt} 个，命中三榜评分 ${scoredCnt} 个${note}`);
+      if (data.radar) renderRadar(data.radar);
+    }
+
+    document.getElementById("btnRefreshRadar").addEventListener("click", () => refreshRadar(true));
+    document.getElementById("radarSearchInput").addEventListener("input", () => renderRadarList());
+    document.querySelectorAll("#radarFilterChips .chip-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        radarFilter = btn.dataset.rfilter;
+        document.querySelectorAll("#radarFilterChips .chip-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderRadarList();
+      });
+    });
 
     updateWeightHint();
     refreshState();

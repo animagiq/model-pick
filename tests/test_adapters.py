@@ -109,6 +109,33 @@ class LeaderboardParserTests(unittest.TestCase):
         self.assertEqual(snap_cm.entries[0].raw_score, 42.0)
 
 
+class ProbeProxyConfigTests(unittest.TestCase):
+    def test_proxy_url_empty_when_host_blank(self) -> None:
+        self.assertIsNone(ProbeConfig().upstream_proxy_url)
+        self.assertIsNone(ProbeConfig(upstream_proxy_port=7894).upstream_proxy_url)
+
+    def test_proxy_url_without_credentials(self) -> None:
+        cfg = ProbeConfig(upstream_proxy_host="127.0.0.1", upstream_proxy_port=7894)
+        self.assertEqual(cfg.upstream_proxy_url, "http://127.0.0.1:7894")
+
+    def test_proxy_url_encodes_credentials(self) -> None:
+        cfg = ProbeConfig(
+            upstream_proxy_host="proxy.local",
+            upstream_proxy_port=8080,
+            upstream_proxy_username="user name",
+            upstream_proxy_password="p@ss",
+        )
+        self.assertEqual(cfg.upstream_proxy_url, "http://user%20name:p%40ss@proxy.local:8080")
+
+    def test_proxy_url_with_username_only(self) -> None:
+        cfg = ProbeConfig(
+            upstream_proxy_host="proxy.local",
+            upstream_proxy_port=8080,
+            upstream_proxy_username="user",
+        )
+        self.assertEqual(cfg.upstream_proxy_url, "http://user@proxy.local:8080")
+
+
 class MagpieAdapterTests(unittest.TestCase):
     def _sample_model(self) -> CatalogModel:
         return CatalogModel(
@@ -159,6 +186,69 @@ class MagpieAdapterTests(unittest.TestCase):
         self.assertTrue(res.alive)
         self.assertEqual(res.via, "upstream")
         self.assertEqual(len(calls), 2)
+
+    def test_unticked_403_fallback_uses_explicit_proxy(self) -> None:
+        """配置显式代理时兜底直连走该代理；经 magpie 网关的首个请求不带代理。"""
+        from model_pick.adapters import magpie as magpie_mod
+
+        seen_proxies: list[str | None] = []
+
+        def recording_post(
+            url: str,
+            payload: dict,
+            timeout: int = 15,
+            headers: dict | None = None,
+            proxy: str | None = None,
+        ):
+            seen_proxies.append(proxy)
+            if "127.0.0.1" in url:
+                return 403, {"error": {"message": "not one of the models ticked for OpenRouter"}}
+            return 200, {"choices": [{"message": {"content": "OK"}}]}
+
+        original_post_json = magpie_mod.post_json
+        magpie_mod.post_json = recording_post
+        try:
+            res = probe_single_model(
+                self._sample_model(),
+                magpie_base_url="http://127.0.0.1:3425/v1",
+                providers_data={
+                    "providers": [
+                        {
+                            "id": "openrouter",
+                            "chat": "https://openrouter.ai/api/v1",
+                            "key": "sk-test-never-logged",
+                        }
+                    ]
+                },
+                probe_cfg=ProbeConfig(),
+                sync_provider_models=True,
+                probed_at="2026-12-16T00:00:00Z",
+                post_fn=recording_post,
+                upstream_proxy="http://127.0.0.1:7894",
+            )
+        finally:
+            magpie_mod.post_json = original_post_json
+        self.assertTrue(res.alive)
+        self.assertEqual(res.via, "upstream")
+        self.assertEqual(seen_proxies, [None, "http://127.0.0.1:7894"])
+
+    def test_post_json_explicit_proxy_builds_proxy_handler(self) -> None:
+        """显式代理走 ProxyHandler，从而不再读取 HTTP(S)_PROXY 环境变量。"""
+        import urllib.request
+
+        from model_pick.adapters import http as http_mod
+
+        req = urllib.request.Request(
+            "https://upstream.example/v1/chat/completions", method="POST", data=b"{}"
+        )
+        sentinel = object()
+        with patch("urllib.request.build_opener") as build_opener:
+            build_opener.return_value.open.return_value = sentinel
+            out = http_mod._open_url(req, 5, "http://127.0.0.1:7894")
+        self.assertIs(out, sentinel)
+        handler = build_opener.call_args.args[0]
+        self.assertIsInstance(handler, urllib.request.ProxyHandler)
+        self.assertEqual(handler.proxies.get("https"), "http://127.0.0.1:7894")
 
     def test_verify_group_online(self) -> None:
         ok, msg = verify_group_online(

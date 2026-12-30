@@ -37,9 +37,10 @@ def fetch_text(
     *,
     retries: int = 1,
     retry_backoff_seconds: float = 0.5,
+    retry_http_statuses: tuple[int, ...] = (),
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> str:
-    """执行幂等 GET 请求；仅在遇到 SSL EOF / 代理断连 / 超时等瞬时传输异常时轻量重试。"""
+    """执行幂等 GET 请求；仅在遇到 SSL EOF / 代理断连 / 超时等瞬时传输异常（或显式允许的 HTTP 状态码）时轻量重试。"""
     req_headers = {"User-Agent": DEFAULT_USER_AGENT}
     if headers:
         req_headers.update(headers)
@@ -50,7 +51,13 @@ def fetch_text(
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read().decode("utf-8", "replace")
         except Exception as exc:
-            if attempt < max_retries and _is_transient_transport_error(exc):
+            retryable_http = (
+                isinstance(exc, urllib.error.HTTPError)
+                and exc.code in retry_http_statuses
+            )
+            if attempt < max_retries and (
+                retryable_http or _is_transient_transport_error(exc)
+            ):
                 sleep_fn(retry_backoff_seconds * (attempt + 1))
                 continue
             raise
@@ -65,11 +72,20 @@ def fetch_json(
     return json.loads(fetch_text(url, timeout=timeout, headers=headers))
 
 
+def _open_url(req: urllib.request.Request, timeout: int, proxy: str | None) -> Any:
+    """打开请求；显式传入 proxy 时由 ProxyHandler 完全接管代理，不再读取 HTTP(S)_PROXY 环境变量。"""
+    if not proxy:
+        return urllib.request.urlopen(req, timeout=timeout)
+    handler = urllib.request.ProxyHandler({"http": proxy, "https": proxy})
+    return urllib.request.build_opener(handler).open(req, timeout=timeout)
+
+
 def post_json(
     url: str,
     payload: dict[str, Any],
     timeout: int = 15,
     headers: dict[str, str] | None = None,
+    proxy: str | None = None,
 ) -> tuple[int, Any]:
     req_headers = {
         "User-Agent": DEFAULT_USER_AGENT,
@@ -80,7 +96,7 @@ def post_json(
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=req_headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _open_url(req, timeout, proxy) as resp:
             raw = resp.read().decode("utf-8", "replace")
             try:
                 return resp.status, json.loads(raw)

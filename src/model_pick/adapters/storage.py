@@ -339,3 +339,156 @@ def save_manual_scores(
             "overrides": cleaned,
         },
     )
+
+
+def atomic_upsert_provider(
+    providers_path: Path,
+    backup_dir: Path,
+    provider_id: str,
+    name: str,
+    chat_url: str,
+    api_key: str | None,
+    models_to_add: tuple[str, ...] = (),
+    website: str | None = None,
+    keys_url: str | None = None,
+) -> tuple[Path, bool]:
+    """Atomically add or merge a single provider in providers.json without touching groups or others.
+
+    Returns ``(backup_path, created)``. Never includes ``api_key`` in any raised error message.
+    """
+    import re
+
+    pid = str(provider_id or "").strip()
+    if not pid or not re.match(r"^[a-zA-Z0-9._-]+$", pid):
+        raise ValueError("Invalid provider id (allowed: letters, digits, ., _, -)")
+
+    cleaned_chat = str(chat_url or "").strip().rstrip("/")
+    if not (cleaned_chat.startswith("http://") or cleaned_chat.startswith("https://")):
+        raise ValueError("Base URL must start with http:// or https://")
+
+    cleaned_key = str(api_key).strip() if api_key is not None else ""
+
+    original_text = providers_path.read_text(encoding="utf-8")
+    data = json.loads(original_text)
+    updated = copy.deepcopy(data)
+    providers = list(updated.get("providers") or ())
+
+    existing = next(
+        (p for p in providers if isinstance(p, dict) and p.get("id") == pid),
+        None,
+    )
+    created = False
+
+    if existing is not None:
+        if cleaned_chat:
+            existing["chat"] = cleaned_chat
+        if cleaned_key:
+            existing["key"] = cleaned_key
+        if name and not existing.get("name"):
+            existing["name"] = name.strip()
+        if website and not existing.get("website"):
+            existing["website"] = website.strip()
+        if keys_url and not existing.get("keysUrl"):
+            existing["keysUrl"] = keys_url.strip()
+        if models_to_add:
+            cur_models = list(existing.get("models") or ())
+            cur_set = set(cur_models)
+            cur_picked = list(existing.get("pickedFrom") or ())
+            picked_set = set(cur_picked)
+            for mid in models_to_add:
+                clean_mid = str(mid).strip()
+                if not clean_mid:
+                    continue
+                if clean_mid not in cur_set:
+                    cur_models.append(clean_mid)
+                    cur_set.add(clean_mid)
+                if clean_mid not in picked_set:
+                    cur_picked.append(clean_mid)
+                    picked_set.add(clean_mid)
+            existing["models"] = cur_models
+            existing["pickedFrom"] = cur_picked
+    else:
+        if not cleaned_key:
+            raise ValueError("API key is required when adding a new provider")
+        cleaned_models = [str(m).strip() for m in models_to_add if str(m).strip()]
+        dedup_models = list(dict.fromkeys(cleaned_models))
+        providers.append(
+            {
+                "id": pid,
+                "name": str(name or pid).strip(),
+                "key": cleaned_key,
+                "chat": cleaned_chat,
+                "models": dedup_models,
+                "pickedFrom": list(dedup_models),
+                "website": str(website or "").strip(),
+                "keysUrl": str(keys_url or "").strip(),
+            }
+        )
+        updated["providers"] = providers
+        created = True
+
+    backup_path = _create_timestamped_backup(providers_path, backup_dir)
+    serialized = json.dumps(updated, ensure_ascii=False, indent=2) + "\n"
+    verified = json.loads(serialized)
+    if not any(
+        isinstance(p, dict) and p.get("id") == pid
+        for p in (verified.get("providers") or ())
+    ):
+        raise ValueError(f"Pre-write validation failed: provider '{pid}' missing")
+    atomic_write_text(providers_path, serialized)
+    return backup_path, created
+
+
+def atomic_remove_provider(
+    providers_path: Path,
+    backup_dir: Path,
+    provider_id: str,
+    group_ids: tuple[str, ...] = (),
+) -> tuple[Path, int]:
+    """Atomically remove a single provider and its managed-group members from providers.json.
+
+    Returns ``(backup_path, removed_group_members_count)``.
+    """
+    import re
+
+    pid = str(provider_id or "").strip()
+    if not pid or not re.match(r"^[a-zA-Z0-9._-]+$", pid):
+        raise ValueError("Invalid provider id (allowed: letters, digits, ., _, -)")
+
+    original_text = providers_path.read_text(encoding="utf-8")
+    data = json.loads(original_text)
+    updated = copy.deepcopy(data)
+
+    providers = list(updated.get("providers") or ())
+    remaining = [
+        p for p in providers if not (isinstance(p, dict) and p.get("id") == pid)
+    ]
+    if len(remaining) == len(providers):
+        raise FileNotFoundError(f"Provider '{pid}' not found in {providers_path}")
+    updated["providers"] = remaining
+
+    prefix = f"{pid}/"
+    target_groups = set(group_ids)
+    removed_members_count = 0
+    for grp in updated.get("groups") or ():
+        if not isinstance(grp, dict):
+            continue
+        gid = grp.get("id")
+        if target_groups and gid not in target_groups:
+            continue
+        members = list(grp.get("members") or ())
+        filtered = [m for m in members if not str(m).startswith(prefix)]
+        removed_members_count += len(members) - len(filtered)
+        if len(filtered) != len(members):
+            grp["members"] = filtered
+
+    backup_path = _create_timestamped_backup(providers_path, backup_dir)
+    serialized = json.dumps(updated, ensure_ascii=False, indent=2) + "\n"
+    verified = json.loads(serialized)
+    if any(
+        isinstance(p, dict) and p.get("id") == pid
+        for p in (verified.get("providers") or ())
+    ):
+        raise ValueError(f"Pre-write validation failed: provider '{pid}' still present")
+    atomic_write_text(providers_path, serialized)
+    return backup_path, removed_members_count

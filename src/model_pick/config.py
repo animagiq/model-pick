@@ -6,12 +6,20 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 DEFAULT_CAPABILITY_TABLE_PATH = "state/capability-table.json"
 DEFAULT_BACKUP_DIR = "state/backups"
 DEFAULT_MANUAL_ORDER_DB_PATH = "state/manual_order.db"
 DEFAULT_MANUAL_SCORES_PATH = "state/manual-scores.json"
 DEFAULT_OFFICIAL_PRICING_PATH = "state/official-pricing.json"
+DEFAULT_RADAR_STATE_PATH = "state/radar-state.json"
+DEFAULT_FREE_LLM_BASE_URL = (
+    "https://raw.githubusercontent.com/xinrui-z/free-llm/main/site/src/data/providers"
+)
+DEFAULT_AWESOME_README_URL = (
+    "https://raw.githubusercontent.com/open-free-llm-api/awesome-freellm-apis/main/README.zh-CN.md"
+)
 DEFAULT_PROVIDERS_PATH = "~/.config/magpie/providers.json"
 DEFAULT_ROUTING_DIR = "~/.config/magpie/routing"
 DEFAULT_CONFIG_PATH = "config/model-pick.toml"
@@ -144,6 +152,25 @@ class ProbeConfig:
     max_tokens: int = 8
     timeout_seconds: int = 15
     concurrency: int = 6
+    # 探活兜底直连（仅 403 model unticked 时）使用的显式 HTTP 代理；留空则沿用进程环境变量。
+    upstream_proxy_host: str = ""
+    upstream_proxy_port: int = 0
+    upstream_proxy_username: str = ""
+    upstream_proxy_password: str = ""
+
+    @property
+    def upstream_proxy_url(self) -> str | None:
+        """返回 http://[user[:pass]@]host:port 形式的代理地址；host 为空时返回 None。"""
+        host = self.upstream_proxy_host.strip()
+        if not host:
+            return None
+        auth = ""
+        if self.upstream_proxy_username:
+            auth = quote(self.upstream_proxy_username, safe="")
+            if self.upstream_proxy_password:
+                auth += f":{quote(self.upstream_proxy_password, safe='')}"
+            auth += "@"
+        return f"http://{auth}{host}:{self.upstream_proxy_port}"
 
 
 @dataclass(frozen=True)
@@ -170,6 +197,15 @@ class UsageConfig:
 
 
 @dataclass(frozen=True)
+class RadarConfig:
+    enabled: bool = True
+    state_path: str = DEFAULT_RADAR_STATE_PATH
+    refresh_interval_hours: float = 24.0
+    free_llm_base_url: str = DEFAULT_FREE_LLM_BASE_URL
+    awesome_readme_url: str = DEFAULT_AWESOME_README_URL
+
+
+@dataclass(frozen=True)
 class AppConfig:
     magpie: MagpieConfig = field(default_factory=MagpieConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
@@ -180,6 +216,7 @@ class AppConfig:
     reconciliation: ReconcileConfig = field(default_factory=ReconcileConfig)
     web: WebConfig = field(default_factory=WebConfig)
     usage: UsageConfig = field(default_factory=UsageConfig)
+    radar: RadarConfig = field(default_factory=RadarConfig)
     groups: tuple[GroupConfig, ...] = DEFAULT_GROUPS
 
 
@@ -220,6 +257,17 @@ def validate_config(cfg: AppConfig) -> AppConfig:
         raise ValueError("scoring.partial_source_mode must be 'total_weight' or 'matched_weight'")
     if cfg.probe.max_tokens < 1 or cfg.probe.timeout_seconds < 1 or cfg.probe.concurrency < 1:
         raise ValueError("probe parameters must be >= 1")
+    if cfg.probe.upstream_proxy_host.strip():
+        if not (1 <= cfg.probe.upstream_proxy_port <= 65535):
+            raise ValueError("probe.upstream_proxy_port must be between 1 and 65535")
+        if cfg.probe.upstream_proxy_password and not cfg.probe.upstream_proxy_username:
+            raise ValueError("probe.upstream_proxy_username is required when a password is set")
+    elif (
+        cfg.probe.upstream_proxy_port
+        or cfg.probe.upstream_proxy_username
+        or cfg.probe.upstream_proxy_password
+    ):
+        raise ValueError("probe.upstream_proxy_host is required when proxy port or credentials are set")
     if cfg.web.host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("web.host must be a loopback address (127.0.0.1, localhost, or ::1)")
     if not (0 <= cfg.web.port <= 65535):
@@ -228,6 +276,8 @@ def validate_config(cfg: AppConfig) -> AppConfig:
         raise ValueError("web.manual_cooldown_seconds must be >= 0")
     if cfg.usage.usd_to_cny <= 0:
         raise ValueError("usage.usd_to_cny must be > 0")
+    if cfg.radar.refresh_interval_hours < 0.5:
+        raise ValueError("radar.refresh_interval_hours must be >= 0.5")
     if not cfg.groups:
         raise ValueError("At least one target group must be configured")
     seen_group_ids: set[str] = set()
@@ -263,6 +313,7 @@ def parse_config_dict(raw: dict[str, Any]) -> AppConfig:
     rec = raw.get("reconciliation", {})
     wb = raw.get("web", {})
     usg = raw.get("usage", {})
+    rdr = raw.get("radar", {})
 
     if "interval_hours" in m:
         interval_hours = float(m["interval_hours"])
@@ -409,6 +460,10 @@ def parse_config_dict(raw: dict[str, Any]) -> AppConfig:
             max_tokens=int(pr.get("max_tokens", ProbeConfig.max_tokens)),
             timeout_seconds=int(pr.get("timeout_seconds", ProbeConfig.timeout_seconds)),
             concurrency=int(pr.get("concurrency", ProbeConfig.concurrency)),
+            upstream_proxy_host=str(pr.get("upstream_proxy_host", "") or "").strip(),
+            upstream_proxy_port=int(pr.get("upstream_proxy_port", 0) or 0),
+            upstream_proxy_username=str(pr.get("upstream_proxy_username", "") or ""),
+            upstream_proxy_password=str(pr.get("upstream_proxy_password", "") or ""),
         ),
         reconciliation=ReconcileConfig(
             head_hysteresis_cycles=int(
@@ -436,6 +491,19 @@ def parse_config_dict(raw: dict[str, Any]) -> AppConfig:
                 usg.get("deepseek_pricing_url", UsageConfig.deepseek_pricing_url)
             ),
             include_probes=bool(usg.get("include_probes", UsageConfig.include_probes)),
+        ),
+        radar=RadarConfig(
+            enabled=bool(rdr.get("enabled", RadarConfig.enabled)),
+            state_path=str(rdr.get("state_path", RadarConfig.state_path)),
+            refresh_interval_hours=float(
+                rdr.get("refresh_interval_hours", RadarConfig.refresh_interval_hours)
+            ),
+            free_llm_base_url=str(
+                rdr.get("free_llm_base_url", RadarConfig.free_llm_base_url)
+            ).rstrip("/"),
+            awesome_readme_url=str(
+                rdr.get("awesome_readme_url", RadarConfig.awesome_readme_url)
+            ),
         ),
         groups=groups_tuple,
     )
@@ -527,6 +595,10 @@ def render_config_toml(cfg: AppConfig) -> str:
         f"max_tokens = {cfg.probe.max_tokens}",
         f"timeout_seconds = {cfg.probe.timeout_seconds}",
         f"concurrency = {cfg.probe.concurrency}",
+        f"upstream_proxy_host = {_toml_str(cfg.probe.upstream_proxy_host)}",
+        f"upstream_proxy_port = {cfg.probe.upstream_proxy_port}",
+        f"upstream_proxy_username = {_toml_str(cfg.probe.upstream_proxy_username)}",
+        f"upstream_proxy_password = {_toml_str(cfg.probe.upstream_proxy_password)}",
         "",
         "[reconciliation]",
         f"head_hysteresis_cycles = {cfg.reconciliation.head_hysteresis_cycles}",
@@ -544,6 +616,13 @@ def render_config_toml(cfg: AppConfig) -> str:
         f"usd_to_cny = {cfg.usage.usd_to_cny}",
         f"deepseek_pricing_url = {_toml_str(cfg.usage.deepseek_pricing_url)}",
         f"include_probes = {_toml_bool(cfg.usage.include_probes)}",
+        "",
+        "[radar]",
+        f"enabled = {_toml_bool(cfg.radar.enabled)}",
+        f"state_path = {_toml_str(cfg.radar.state_path)}",
+        f"refresh_interval_hours = {cfg.radar.refresh_interval_hours}",
+        f"free_llm_base_url = {_toml_str(cfg.radar.free_llm_base_url)}",
+        f"awesome_readme_url = {_toml_str(cfg.radar.awesome_readme_url)}",
         "",
     ]
     for grp in cfg.groups:

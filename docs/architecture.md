@@ -30,6 +30,14 @@
 - 如果脚本仅更新 `groups[id=...].members` 而不处理 `provider.models`，**通过 magpie 网关对新发现模型做探活会直接收到 magpie 的 HTTP 403 拦截**；同时需在 Phase 1 验证各组在实际请求时是否也会受 `provider.models` 勾选检查约束。
 - 因此设计上预留可配置策略 `reconciliation.sync_provider_models`（以及针对未勾选模型的探活路径设计），保证加入受管组的成员在 magpie 中可被真实路由，同时绝不改动 Pi 侧配置。
 
+### 1.3 探活兜底直连与代理出口
+
+- 探活首选经 magpie 网关（`{base_url}/chat/completions`，默认 `http://127.0.0.1:3425/v1`），该请求走本机直连，不受代理影响。
+- 仅当网关返回 **403 model unticked** 且 `reconciliation.sync_provider_models = true` 时，才会改用 `provider.chat` + `provider.key` 兜底直连上游（`adapters/magpie.py:probe_single_model`）。
+- 这条兜底直连的出站代理由 `[probe]` 的 `upstream_proxy_host` / `upstream_proxy_port` / `upstream_proxy_username` / password 显式指定（认证可留空）。`upstream_proxy_host` 留空表示沿用进程环境变量 `HTTP(S)_PROXY`；填写后由 `urllib` 的显式 `ProxyHandler` 完全接管，**不再读取环境变量**（`adapters/http.py:_open_url`）。
+- 代理只作用于该直连请求，**不做多出口轮换、重试或逐请求路由**，符合本仓库的红线 2。
+- 403 本身无法靠换代理消除：它表示 magpie 侧该模型未被勾选进 `provider.models`。要消除 403 只能扩大勾选范围（属于对账业务变更，需显式授权）；即便勾选成功，上游额度耗尽带来的 429 仍会照常出现。
+
 ---
 
 ## 2. 外部数据源契约（已实测）
@@ -100,3 +108,10 @@ src/model_pick/
 1. 从 `state/backups/` 找到最近时间戳备份文件 `providers.json.<timestamp>.bak`；
 2. 覆盖回 `C:\Users\<user>\.config\magpie\providers.json`；
 3. 请求 `http://127.0.0.1:3425/v1/models` 确认受管分组恢复。
+
+## 5. 免费渠道雷达与单点接入（Radar）
+
+- **双源拉取与缓存**：`src/model_pick/adapters/radar.py` 并发（`max_workers=3` + `502/503/504` 有限重试）拉取 `xinrui-z/free-llm`（`_order.json` + 各 `<id>.json`）与 `open-free-llm-api/awesome-freellm-apis`（`README.zh-CN.md`），由 `src/model_pick/domain/radar.py` 按规范别名表确定性合并并缓存在 `state/radar-state.json`（默认 24 小时刷新）。
+- **免卡状态可编辑**：每个平台保留上游原始免卡标注（`upstreamCardStatus` / `upstreamAccessLabel`）并支持用户覆盖（`实测免卡` / `实测需卡` / `跟随上游` + 备注），策略变动时可随时更新。
+- **原子接入边界**：`POST /api/radar/connect` 校验 CSRF 与 `If-Match` 后，通过 `atomic_upsert_provider` 在同一次时间戳备份 + JSON 校验 + `os.replace` 事务中新增或合并目标 provider（不触碰其他 provider 与任何组属性），且严禁在 HTTP 响应、SSE 事件或日志中回显明文 API Key。
+- **单模型 / 单供应商探活与评分**：`POST /api/radar/probe` 对已接入供应商的模型独立执行轻量探活（沿用 `upstream_proxy` 兜底策略），并复用 30 分钟内存榜单快照缓存完成三榜严格归一化评分。

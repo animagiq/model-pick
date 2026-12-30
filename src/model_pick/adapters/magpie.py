@@ -32,6 +32,20 @@ def _find_provider(providers_data: dict[str, Any] | None, provider_id: str) -> d
     return None
 
 
+def _post_upstream(
+    post_fn: PostJsonFn,
+    upstream_proxy: str | None,
+    url: str,
+    payload: dict[str, Any],
+    timeout: int,
+    headers: dict[str, str] | None,
+) -> tuple[int, Any]:
+    """兜底直连上游：配置了显式代理时由 post_json 走该出口，否则沿用注入的 post_fn（测试夹具）。"""
+    if upstream_proxy and post_fn is post_json:
+        return post_json(url, payload, timeout, headers, proxy=upstream_proxy)
+    return post_fn(url, payload, timeout, headers)
+
+
 def probe_single_model(
     model: CatalogModel,
     magpie_base_url: str,
@@ -40,6 +54,7 @@ def probe_single_model(
     sync_provider_models: bool,
     probed_at: str,
     post_fn: PostJsonFn = post_json,
+    upstream_proxy: str | None = None,
 ) -> ProbeResult:
     """Send a lightweight chat completion request to confirm liveness."""
     if providers_data is not None and _find_provider(providers_data, model.provider_id) is None:
@@ -97,8 +112,13 @@ def probe_single_model(
             }
             headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
             try:
-                u_status, u_body = post_fn(
-                    upstream_url, upstream_payload, probe_cfg.timeout_seconds, headers
+                u_status, u_body = _post_upstream(
+                    post_fn,
+                    upstream_proxy,
+                    upstream_url,
+                    upstream_payload,
+                    probe_cfg.timeout_seconds,
+                    headers,
                 )
                 if 200 <= u_status < 300:
                     return ProbeResult(
@@ -145,6 +165,7 @@ def probe_candidates(
     sync_provider_models: bool,
     probed_at: str,
     post_fn: PostJsonFn = post_json,
+    upstream_proxy: str | None = None,
 ) -> dict[str, ProbeResult]:
     """Probe candidate models concurrently without any persistent cooldown state."""
     if not models:
@@ -162,9 +183,82 @@ def probe_candidates(
                 sync_provider_models,
                 probed_at,
                 post_fn,
+                upstream_proxy,
             ): model.full_id
             for model in models
         }
+        for fut in as_completed(futures):
+            res = fut.result()
+            results[res.full_id] = res
+    return results
+
+
+def probe_upstream_direct(
+    models: list[CatalogModel],
+    chat_base_url: str,
+    api_key: str | None,
+    probe_cfg: ProbeConfig,
+    probed_at: str,
+    post_fn: PostJsonFn = post_json,
+    upstream_proxy: str | None = None,
+) -> dict[str, ProbeResult]:
+    """Probe candidate models directly against an OpenAI-compatible upstream without touching magpie."""
+    if not models:
+        return {}
+    upstream_url = f"{chat_base_url.rstrip('/')}/chat/completions"
+    cleaned_key = str(api_key).strip() if api_key else ""
+    headers = {"Authorization": f"Bearer {cleaned_key}"} if cleaned_key else None
+
+    def _one(model: CatalogModel) -> ProbeResult:
+        payload = {
+            "model": model.upstream_id,
+            "messages": [{"role": "user", "content": "Reply with OK"}],
+            "max_tokens": probe_cfg.max_tokens,
+            "temperature": 0,
+        }
+        try:
+            status, body = _post_upstream(
+                post_fn,
+                upstream_proxy,
+                upstream_url,
+                payload,
+                probe_cfg.timeout_seconds,
+                headers,
+            )
+            if 200 <= status < 300:
+                return ProbeResult(
+                    full_id=model.full_id,
+                    alive=True,
+                    status_code=status,
+                    reason="ok",
+                    probed_at=probed_at,
+                    via="direct",
+                )
+            return ProbeResult(
+                full_id=model.full_id,
+                alive=False,
+                status_code=status,
+                reason=_extract_error_reason(status, body),
+                probed_at=probed_at,
+                via="direct",
+            )
+        except Exception as exc:
+            err_text = str(exc)
+            if cleaned_key and cleaned_key in err_text:
+                err_text = err_text.replace(cleaned_key, "***")
+            return ProbeResult(
+                full_id=model.full_id,
+                alive=False,
+                status_code=None,
+                reason=f"direct_err:{err_text}",
+                probed_at=probed_at,
+                via="direct",
+            )
+
+    results: dict[str, ProbeResult] = {}
+    workers = max(1, min(probe_cfg.concurrency, len(models)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_one, m): m.full_id for m in models}
         for fut in as_completed(futures):
             res = fut.result()
             results[res.full_id] = res

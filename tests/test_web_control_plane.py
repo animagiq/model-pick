@@ -17,6 +17,7 @@ from model_pick.adapters.storage import compute_file_etag
 from model_pick.config import (
     AppConfig,
     MagpieConfig,
+    ProbeConfig,
     ReconcileConfig,
     StorageConfig,
     WebConfig,
@@ -217,6 +218,36 @@ class CoordinatorTests(unittest.TestCase):
                 coord.update_config(
                     {"interval_hours": 0}, expected_etag=compute_file_etag(cfg_path)
                 )
+
+    def test_update_config_keeps_probe_upstream_proxy_when_patch_omits_it(self) -> None:
+        """网页保存其他配置时，未被 patch 的代理设置必须原样保留（不能回落成空值）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            providers_path = root / "providers.json"
+            cfg_path = root / "model-pick.toml"
+            _write_temp_providers(providers_path, ["opencode-zen/deepseek-v4.1-flash-free"])
+            cfg = AppConfig(
+                magpie=MagpieConfig(providers_path=str(providers_path), interval_hours=0.5),
+                storage=StorageConfig(
+                    capability_table_path=str(root / "cap.json"),
+                    backup_dir=str(root / "backups"),
+                    manual_order_db_path=str(root / "manual_order.db"),
+                ),
+                probe=ProbeConfig(upstream_proxy_host="127.0.0.1", upstream_proxy_port=7894),
+            )
+            coord = ControlPlaneCoordinator(cfg, config_path=cfg_path)
+            state = coord.update_config({"interval_hours": 2.0}, expected_etag="missing")
+            self.assertEqual(state["config"]["probe"]["upstreamProxyUrl"], "http://127.0.0.1:7894")
+            reloaded = load_config(cfg_path)
+            self.assertEqual(reloaded.probe.upstream_proxy_url, "http://127.0.0.1:7894")
+            self.assertEqual(reloaded.magpie.interval_hours, 2.0)
+
+            # 显式清空也能正确落盘（host 留空即回到环境变量模式）
+            coord.update_config(
+                {"upstream_proxy_host": "", "upstream_proxy_port": 0},
+                expected_etag=compute_file_etag(cfg_path),
+            )
+            self.assertIsNone(load_config(cfg_path).probe.upstream_proxy_url)
 
     def test_manual_order_sqlite_store_and_set_unlock(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

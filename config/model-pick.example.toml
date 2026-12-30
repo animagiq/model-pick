@@ -66,6 +66,13 @@ metric = "intelligence_index"
 max_tokens = 8
 timeout_seconds = 15
 concurrency = 6
+# 探活兜底直连（仅 magpie 返回 403 model unticked 时）使用的显式 HTTP 代理，认证可留空。
+# 留空 upstream_proxy_host 表示沿用进程环境变量 HTTP(S)_PROXY；
+# 填写后只作用于该直连请求，不经 magpie 网关，也不做多出口轮换。
+upstream_proxy_host = ""
+upstream_proxy_port = 0
+upstream_proxy_username = ""
+upstream_proxy_password = ""
 
 [reconciliation]
 # 组头滞回：新第一名必须连续排第一至少 N 个周期才替换当前组头
@@ -87,6 +94,13 @@ pricing_path = "state/official-pricing.json"
 usd_to_cny = 7.25
 deepseek_pricing_url = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
 include_probes = true
+
+[radar]
+enabled = true
+state_path = "state/radar-state.json"
+refresh_interval_hours = 24.0
+free_llm_base_url = "https://raw.githubusercontent.com/xinrui-z/free-llm/main/site/src/data/providers"
+awesome_readme_url = "https://raw.githubusercontent.com/open-free-llm-api/awesome-freellm-apis/main/README.zh-CN.md"
 
 [[groups]]
 id = "free-loop"
